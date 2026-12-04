@@ -43,6 +43,7 @@ export function useRuntimeTicker(
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [toasts, setToasts] = useState<AppToast[]>([]);
   const tickingRef = useRef(false);
+  const generationRef = useRef(0);
   const lastPeriodicAlertAtRef = useRef<Date>(new Date());
   const notifiedScheduledRef = useRef<{ date: string; ids: Set<string> }>({
     date: logicalDate,
@@ -69,15 +70,17 @@ export function useRuntimeTicker(
   );
 
   const finishPomodoroBreak = useCallback(async (taskId: string) => {
+    if ((await db.tasks.get(taskId))?.user_id !== userId) return;
     const res = await completePomodoroBreak(taskId, db);
     if (res.shouldResetStretch) {
-      await handlePomodoroBreakCompleted(new Date(), db);
+      await handlePomodoroBreakCompleted(userId, new Date(), db);
     }
-  }, []);
+  }, [userId]);
 
   const skipPomoBreak = useCallback(async (taskId: string) => {
+    if ((await db.tasks.get(taskId))?.user_id !== userId) return;
     await skipPomodoroBreak(taskId, db);
-  }, []);
+  }, [userId]);
 
   const runTick = useCallback(async () => {
     const now = Date.now();
@@ -85,6 +88,8 @@ export function useRuntimeTicker(
 
     if (!ready || tickingRef.current) return;
     tickingRef.current = true;
+    const generation = generationRef.current;
+    const stale = () => generation !== generationRef.current;
 
     try {
       const nowDate = new Date(now);
@@ -94,9 +99,10 @@ export function useRuntimeTicker(
 
       const [activeSessions, pomoStates] = await Promise.all([
         db.time_sessions.where('user_id').equals(userId).toArray(),
-        db.pomo_runtime_state.toArray(),
+        db.pomo_runtime_state.where('user_id').equals(userId).toArray(),
       ]);
 
+      if (stale()) return;
       const taskIds = new Set<string>();
       for (const s of activeSessions) {
         if (s.deleted_at === null && s.ended_at === null) {
@@ -109,8 +115,9 @@ export function useRuntimeTicker(
 
       // 1 & 2. Target Duration & Pomodoro Work/Break events
       for (const taskId of taskIds) {
-        const result = await evaluateTimerTick(taskId, nowDate, db);
+        const result = await evaluateTimerTick(taskId, nowDate, db, userId);
 
+        if (stale()) return;
         if (result.event === 'target_reached' && result.task) {
           if (soundEnabled) playTaskCompleteChime();
           void sendLocalNotification(
@@ -124,6 +131,7 @@ export function useRuntimeTicker(
               action: {
                 label: 'Làm thêm (Overtime)',
                 onClick: async () => {
+                  if (stale()) return;
                   await startTimer({
                     taskId,
                     mode: 'stopwatch',
@@ -178,6 +186,7 @@ export function useRuntimeTicker(
         database: db,
       });
 
+      if (stale()) return;
       for (const item of scheduledDue) {
         notifiedScheduledRef.current.ids.add(item.task.id);
         if (soundEnabled) playTaskCompleteChime();
@@ -203,6 +212,7 @@ export function useRuntimeTicker(
         database: db,
       });
 
+      if (stale()) return;
       if (periodic.shouldAlert) {
         lastPeriodicAlertAtRef.current = nowDate;
         if (soundEnabled) playTaskCompleteChime();
@@ -215,7 +225,9 @@ export function useRuntimeTicker(
       }
 
       // 5. Stretch Break 60m & completion events
+      if (stale()) return;
       const stretchTick = await evaluateStretchTick(userId, nowDate, db);
+      if (stale()) return;
       if (stretchTick.event === 'stretch_prompt') {
         if (soundEnabled) playStretchChime();
         void sendLocalNotification(
@@ -242,6 +254,7 @@ export function useRuntimeTicker(
   ]);
 
   useEffect(() => {
+    generationRef.current++;
     void runTick();
     const intervalId = window.setInterval(() => {
       void runTick();
@@ -255,6 +268,7 @@ export function useRuntimeTicker(
     document.addEventListener('visibilitychange', onVisibilityChange);
 
     return () => {
+      generationRef.current++;
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };

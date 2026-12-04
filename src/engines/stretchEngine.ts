@@ -1,7 +1,7 @@
 import { type CadenceDB, db } from '../db/dexie';
 import { listActiveSessions, listSessionsByTask } from '../db/repositories/sessionRepo';
 import { createStretchLog } from '../db/repositories/stretchLogRepo';
-import type { StretchRuntimeState, TimerMode } from '../types/models';
+import { LOCAL_GUEST_USER_ID, type StretchRuntimeState, type TimerMode } from '../types/models';
 import { getLogicalDate } from '../utils/logicalDate';
 import { pauseTimer, startTimer } from './timerEngine';
 
@@ -24,9 +24,11 @@ function toDate(value?: Date | string): Date {
 
 export function createInitialStretchRuntimeState(
   nowIso: string = new Date().toISOString(),
+  userId: string = LOCAL_GUEST_USER_ID,
 ): StretchRuntimeState {
   return {
-    id: 'singleton',
+    id: userId,
+    user_id: userId,
     status: 'idle',
     accumulated_active_sec: 0,
     last_tick_at: null,
@@ -42,9 +44,10 @@ export function createInitialStretchRuntimeState(
 export async function getStretchRuntimeState(
   database: CadenceDB = db,
   nowIso: string = new Date().toISOString(),
+  userId: string = LOCAL_GUEST_USER_ID,
 ): Promise<StretchRuntimeState> {
-  const existing = await database.stretch_runtime_state.get('singleton');
-  return existing ?? createInitialStretchRuntimeState(nowIso);
+  const existing = await database.stretch_runtime_state.get(userId);
+  return existing ?? createInitialStretchRuntimeState(nowIso, userId);
 }
 
 /**
@@ -67,7 +70,7 @@ export async function evaluateStretchTick(
   const idleResetSec = (settings?.stretch_idle_reset_min ?? 5) * 60;
   const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  let state = await getStretchRuntimeState(database, nowIso);
+  let state = await getStretchRuntimeState(database, nowIso, userId);
 
   if (!stretchEnabled) {
     return { event: 'none', state };
@@ -195,11 +198,12 @@ export async function evaluateStretchTick(
  * Reset rule #2: called only when a Pomodoro break finishes completely (not skipped).
  */
 export async function handlePomodoroBreakCompleted(
+  userId: string,
   now: Date | string = new Date(),
   database: CadenceDB = db,
 ): Promise<StretchRuntimeState> {
   const nowIso = toDate(now).toISOString();
-  const state = await getStretchRuntimeState(database, nowIso);
+  const state = await getStretchRuntimeState(database, nowIso, userId);
 
   const next: StretchRuntimeState = {
     ...state,
@@ -245,7 +249,8 @@ export async function markQuickStretchDone(
   const hasActive = activeSessions.length > 0;
 
   const next: StretchRuntimeState = {
-    id: 'singleton',
+    id: userId,
+    user_id: userId,
     status: hasActive ? 'tracking' : 'idle',
     accumulated_active_sec: 0,
     last_tick_at: hasActive ? nowIso : null,
@@ -282,7 +287,7 @@ export async function startStretchBreak(
     await pauseTimer({ taskId, now: nowDate, database });
   }
 
-  const state = await getStretchRuntimeState(database, nowIso);
+  const state = await getStretchRuntimeState(database, nowIso, userId);
   const next: StretchRuntimeState = {
     ...state,
     status: 'resting',
@@ -315,7 +320,7 @@ export async function resumeFromStretchBreak(
   const settings = await database.user_settings.get(userId);
   const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  const state = await getStretchRuntimeState(database, nowIso);
+  const state = await getStretchRuntimeState(database, nowIso, userId);
   let nextAccumulated = state.accumulated_active_sec;
 
   if (state.status === 'resting') {
@@ -341,7 +346,7 @@ export async function resumeFromStretchBreak(
   const resumedTaskIds: string[] = [];
   for (const taskId of state.paused_task_ids) {
     const task = await database.tasks.get(taskId);
-    if (!task || task.deleted_at !== null || task.status === 'completed') {
+    if (!task || task.user_id !== userId || task.deleted_at !== null || task.status === 'completed') {
       continue;
     }
 
@@ -362,7 +367,8 @@ export async function resumeFromStretchBreak(
 
   const hasResumed = resumedTaskIds.length > 0;
   const next: StretchRuntimeState = {
-    id: 'singleton',
+    id: userId,
+    user_id: userId,
     status: hasResumed ? 'tracking' : 'idle',
     accumulated_active_sec: nextAccumulated,
     last_tick_at: hasResumed ? nowIso : null,
@@ -382,11 +388,12 @@ export async function resumeFromStretchBreak(
  * Closes the stretch break modal without resuming paused tasks.
  */
 export async function closeStretchWithoutResume(
+  userId: string,
   now: Date | string = new Date(),
   database: CadenceDB = db,
 ): Promise<StretchRuntimeState> {
   const nowIso = toDate(now).toISOString();
-  const state = await getStretchRuntimeState(database, nowIso);
+  const state = await getStretchRuntimeState(database, nowIso, userId);
 
   const next: StretchRuntimeState = {
     ...state,
@@ -432,7 +439,7 @@ export async function snoozeStretchBreak(
 
   const activeSessions = await listActiveSessions(userId, database);
   const hasActive = activeSessions.length > 0;
-  const state = await getStretchRuntimeState(database, nowIso);
+  const state = await getStretchRuntimeState(database, nowIso, userId);
 
   const next: StretchRuntimeState = {
     ...state,

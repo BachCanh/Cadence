@@ -103,19 +103,22 @@ describe('backupEngine (UTF-8 BOM CSV & JSON Merge/Replace)', () => {
 
     // Merge mode for authenticated user enqueues outbox
     const authUser = 'auth-user-1';
-    await importBackupJson(authUser, modifiedBackup, 'merge', testDb);
+    const destination = new CadenceDB(`cadence_restore_${crypto.randomUUID()}`);
+    try {
+    await importBackupJson(authUser, modifiedBackup, 'merge', destination);
 
-    const mergedTasks = await testDb.tasks.where('user_id').equals(authUser).toArray();
+    const mergedTasks = await destination.tasks.where('user_id').equals(authUser).toArray();
     expect(mergedTasks).toHaveLength(2);
     expect(mergedTasks.find((t) => t.id === existingTask.id)?.title).toBe(
       'Updated From Backup',
     );
-    expect(await testDb.sync_outbox.count()).toBeGreaterThan(0);
+    expect(await destination.sync_outbox.count()).toBeGreaterThan(0);
 
     // Replace mode wipes previous records for authUser and loads only backup records
-    await importBackupJson(authUser, backup, 'replace', testDb);
-    const replacedTasks = await testDb.tasks.where('user_id').equals(authUser).toArray();
+    await importBackupJson(authUser, backup, 'replace', destination);
+    const replacedTasks = (await destination.tasks.where('user_id').equals(authUser).toArray()).filter(t => t.deleted_at === null);
     expect(replacedTasks).toHaveLength(1);
     expect(replacedTasks[0].title).toBe('Original Title');
+    } finally { await destination.delete(); }
   });
 });

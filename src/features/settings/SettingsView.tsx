@@ -313,7 +313,12 @@ export function SettingsView({
 
   const handleConfirmImport = async () => {
     if (!pendingImportData) return;
-    await importBackupJson(userId, pendingImportData, importMode, db);
+    try {
+      await importBackupJson(userId, pendingImportData, importMode, db);
+    } catch (error) {
+      onNotify(`Import thất bại: ${error instanceof Error ? error.message : 'Không thể khôi phục dữ liệu'}`);
+      return;
+    }
     setImportModalOpen(false);
     setPendingImportData(null);
     onNotify(

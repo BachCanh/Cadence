@@ -1,3 +1,4 @@
+import { sessionElapsedSec } from '../utils/sessionElapsed';
 import { type CadenceDB, db } from '../db/dexie';
 import { enqueueOutbox } from '../db/repositories/outbox';
 import type {
@@ -228,6 +229,7 @@ export async function startTimer(
 
         pomoRuntime = {
           task_id: task.id,
+          user_id: task.user_id,
           phase: 'work',
           cycle: nextCycle,
           phase_started_at: nowIso,
@@ -279,6 +281,7 @@ export async function pauseTimer(
 ): Promise<TimeSession[]> {
   const database = input.database ?? db;
   const nowDate = toDate(input.now);
+  await evaluateTimerTick(input.taskId, nowDate, database);
   const nowIso = nowDate.toISOString();
 
   return database.transaction(
@@ -339,20 +342,7 @@ export async function getTaskElapsedSec(
     .equals(taskId)
     .toArray();
 
-  let total = 0;
-  for (const s of rows) {
-    if (s.deleted_at !== null) continue;
-    if (s.ended_at !== null) {
-      total += s.duration_sec;
-    } else {
-      const activeSec = Math.max(
-        0,
-        Math.floor((nowMs - Date.parse(s.started_at)) / 1000),
-      );
-      total += activeSec;
-    }
-  }
-  return total;
+  return rows.filter(s => s.deleted_at === null).reduce((total, s) => total + sessionElapsedSec(s, nowMs), 0);
 }
 
 /**
@@ -365,6 +355,7 @@ export async function evaluateTimerTick(
   taskId: string,
   now: Date | string = new Date(),
   database: CadenceDB = db,
+  userId?: string,
 ): Promise<EvaluateTimerTickResult> {
   const nowDate = toDate(now);
   const nowMs = nowDate.getTime();
@@ -381,7 +372,7 @@ export async function evaluateTimerTick(
     ],
     async () => {
       const task = await database.tasks.get(taskId);
-      if (!task || task.deleted_at !== null) {
+      if (!task || (userId !== undefined && task.user_id !== userId) || task.deleted_at !== null) {
         return { event: 'none' };
       }
 
@@ -402,7 +393,9 @@ export async function evaluateTimerTick(
           0,
           Math.floor((nowMs - startedMs) / 1000),
         );
-        const totalElapsedSec = closedElapsedSec + activeElapsedSec;
+        const workLimitSec = active.mode === 'pomodoro' && active.pomo_state
+          ? active.pomo_state.work_target_sec : Infinity;
+        const totalElapsedSec = closedElapsedSec + Math.min(activeElapsedSec, workLimitSec);
 
         // 1. Auto-complete check (first time only — never when is_overtime === true)
         if (
@@ -475,6 +468,7 @@ export async function evaluateTimerTick(
             const isLongBreak = cycle % cyclesBeforeLong === 0;
             const nextPomoState: PomoRuntimeState = {
               task_id: taskId,
+              user_id: task.user_id,
               phase: isLongBreak ? 'long_break' : 'short_break',
               cycle,
               phase_started_at: closeAt.toISOString(),

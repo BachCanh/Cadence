@@ -71,12 +71,12 @@ export function TaskDetailDrawer({
 
   const task = useLiveQuery(async () => {
     const t = await db.tasks.get(taskId);
-    return t && t.deleted_at === null ? t : undefined;
-  }, [taskId]);
+    return t && t.user_id === userId && t.deleted_at === null ? t : undefined;
+  }, [taskId, userId]);
 
   const sessions = useLiveQuery(
-    () => listSessionsByTask(taskId, db),
-    [taskId],
+    async () => (await listSessionsByTask(taskId, db)).filter(s => s.user_id === userId),
+    [taskId, userId],
     [] as TimeSession[],
   );
 

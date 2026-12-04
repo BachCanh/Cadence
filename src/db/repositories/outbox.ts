@@ -42,6 +42,8 @@ export async function enqueueOutbox(
     if (existing && existing.id !== undefined) {
       if (input.updatedAt >= existing.updated_at) {
         await database.sync_outbox.update(existing.id, {
+          user_id: input.userId,
+          revision: crypto.randomUUID(),
           operation: input.operation,
           updated_at: input.updatedAt,
         });
@@ -50,6 +52,8 @@ export async function enqueueOutbox(
     }
 
     await database.sync_outbox.add({
+      user_id: input.userId,
+      revision: crypto.randomUUID(),
       table_name: input.tableName,
       record_id: input.recordId,
       operation: input.operation,

@@ -156,6 +156,9 @@ export interface StretchLog {
 
 export interface SyncOutboxItem {
   id?: number;
+  user_id: string;
+  revision: string;
+  replace?: { ids: Partial<Record<SyncTableName, string[]>> };
   table_name: SyncTableName;
   record_id: string;
   operation: SyncOperation;
@@ -163,7 +166,8 @@ export interface SyncOutboxItem {
 }
 
 export interface StretchRuntimeState {
-  id: 'singleton';
+  id: string;
+  user_id: string;
   status: StretchRuntimeStatus;
   accumulated_active_sec: number;
   last_tick_at: string | null;
@@ -177,6 +181,7 @@ export interface StretchRuntimeState {
 
 export interface PomoRuntimeState {
   task_id: string;
+  user_id: string;
   phase: PomoPhase;
   cycle: number;
   phase_started_at: string;

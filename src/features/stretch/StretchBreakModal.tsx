@@ -102,7 +102,7 @@ export function StretchBreakModal({
   };
 
   const handleCloseWithoutResume = async () => {
-    await closeStretchWithoutResume(new Date(), db);
+    await closeStretchWithoutResume(userId, new Date(), db);
     onCloseForceOpen();
   };
 

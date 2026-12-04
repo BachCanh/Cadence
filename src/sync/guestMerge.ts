@@ -32,8 +32,19 @@ export async function mergeGuestDataToUser(
       database.time_sessions,
       database.stretch_logs,
       database.sync_outbox,
+      database.stretch_runtime_state,
+      database.pomo_runtime_state,
     ],
     async () => {
+      // Move Guest runtime with its work graph, leaving the next Guest session clean.
+      for (const runtime of await database.pomo_runtime_state.where('user_id').equals(LOCAL_GUEST_USER_ID).toArray()) {
+        await database.pomo_runtime_state.put({ ...runtime, user_id: userId });
+      }
+      const guestRuntime = await database.stretch_runtime_state.get(LOCAL_GUEST_USER_ID);
+      if (guestRuntime && !await database.stretch_runtime_state.get(userId)) {
+        await database.stretch_runtime_state.put({ ...guestRuntime, id: userId, user_id: userId });
+      }
+      await database.stretch_runtime_state.delete(LOCAL_GUEST_USER_ID);
       // 1. user_settings (PK = user_id)
       const guestSettings = await database.user_settings.get(LOCAL_GUEST_USER_ID);
       if (guestSettings) {

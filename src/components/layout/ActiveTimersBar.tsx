@@ -1,3 +1,4 @@
+import { sessionElapsedSec } from '@/utils/sessionElapsed';
 import { Activity, Check, Focus, Pause, SkipForward } from 'lucide-react';
 import { formatClock, formatMinutesSeconds, cn } from '@/lib/utils';
 import type {
@@ -79,10 +80,7 @@ export function ActiveTimersBar({
         <div className="flex items-center gap-2.5 flex-1 min-w-0 overflow-x-auto">
           {activeSessions.map((session) => {
             const task = tasksById.get(session.task_id);
-            const activeSec = Math.max(
-              0,
-              Math.floor((nowMs - Date.parse(session.started_at)) / 1000),
-            );
+            const activeSec = sessionElapsedSec(session, nowMs);
             const totalElapsed =
               (closedElapsedByTaskId.get(session.task_id) ?? 0) + activeSec;
             const modeBadge =

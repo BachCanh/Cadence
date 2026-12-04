@@ -1,3 +1,4 @@
+import { sessionElapsedSec } from '@/utils/sessionElapsed';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Activity,
@@ -18,6 +19,7 @@ import type { Tag, TimeSession, TimerMode } from '@/types/models';
 
 export interface FocusModeOverlayProps {
   taskId: string;
+  userId: string;
   nowMs: number;
   tags: Tag[];
   onClose: () => void;
@@ -27,6 +29,7 @@ export interface FocusModeOverlayProps {
 
 export function FocusModeOverlay({
   taskId,
+  userId,
   nowMs,
   tags,
   onClose,
@@ -37,18 +40,18 @@ export function FocusModeOverlay({
 
   const task = useLiveQuery(async () => {
     const t = await db.tasks.get(taskId);
-    return t && t.deleted_at === null ? t : undefined;
-  }, [taskId]);
+    return t && t.user_id === userId && t.deleted_at === null ? t : undefined;
+  }, [taskId, userId]);
 
   const sessions = useLiveQuery(
-    () => listSessionsByTask(taskId, db),
-    [taskId],
+    async () => (await listSessionsByTask(taskId, db)).filter(s => s.user_id === userId),
+    [taskId, userId],
     [] as TimeSession[],
   );
 
   const pomoRuntime = useLiveQuery(
-    () => db.pomo_runtime_state.get(taskId),
-    [taskId],
+    async () => { const state = await db.pomo_runtime_state.get(taskId); return state?.user_id === userId ? state : undefined; },
+    [taskId, userId],
   );
 
   const activeSession = sessions.find((s) => s.ended_at === null);
@@ -78,9 +81,7 @@ export function FocusModeOverlay({
   const closedSec = sessions
     .filter((s) => s.ended_at !== null)
     .reduce((sum, s) => sum + s.duration_sec, 0);
-  const liveSec = activeSession
-    ? Math.max(0, Math.floor((nowMs - Date.parse(activeSession.started_at)) / 1000))
-    : 0;
+  const liveSec = activeSession ? sessionElapsedSec(activeSession, nowMs) : 0;
   const totalElapsedSec = closedSec + liveSec;
 
   const isBreakPhase =

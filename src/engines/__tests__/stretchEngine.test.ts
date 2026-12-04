@@ -185,6 +185,7 @@ describe('stretchEngine (Union Time 1x, 4 Reset Rules, Auto-Pause/Resume, Snooze
     expect(completeRes.shouldResetStretch).toBe(true);
     if (completeRes.shouldResetStretch) {
       await handlePomodoroBreakCompleted(
+        LOCAL_GUEST_USER_ID,
         new Date(2026, 11, 4, 15, 56, 0),
         testDb,
       );

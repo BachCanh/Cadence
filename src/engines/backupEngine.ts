@@ -1,3 +1,6 @@
+import { assertBackupPayload } from './backupValidation';
+import { createDefaultUserSettings } from '../db/seed';
+import type { SyncTableName, SyncOutboxItem } from '../types/models';
 import { type CadenceDB, db } from '../db/dexie';
 import { enqueueOutbox } from '../db/repositories/outbox';
 import type {
@@ -182,58 +185,22 @@ export async function exportBackupJson(
   };
 }
 
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 export function validateBackupJson(input: unknown): BackupValidationResult {
   let parsed: unknown = input;
   if (typeof input === 'string') {
-    try {
-      parsed = JSON.parse(input);
-    } catch {
-      return { valid: false, error: 'Invalid JSON syntax' };
-    }
+    try { parsed = JSON.parse(input); }
+    catch { return { valid: false, error: 'Invalid JSON syntax' }; }
   }
-
-  if (!isObjectRecord(parsed)) {
-    return { valid: false, error: 'Backup root must be an object' };
+  try {
+    assertBackupPayload(parsed);
+    return { valid: true, data: structuredClone(parsed) };
+  } catch (error) {
+    return { valid: false, error: error instanceof Error ? error.message : 'Invalid backup' };
   }
-
-  if (parsed.schema_version !== BACKUP_SCHEMA_VERSION) {
-    return {
-      valid: false,
-      error: `Unsupported schema_version: ${String(parsed.schema_version)}`,
-    };
-  }
-
-  if (typeof parsed.exported_at !== 'string') {
-    return { valid: false, error: 'Missing or invalid exported_at timestamp' };
-  }
-
-  if (parsed.settings !== null && !isObjectRecord(parsed.settings)) {
-    return { valid: false, error: 'Invalid settings object' };
-  }
-
-  const requiredArrays = [
-    'tags',
-    'recurring_rules',
-    'tasks',
-    'time_sessions',
-    'stretch_logs',
-  ] as const;
-
-  for (const key of requiredArrays) {
-    if (!Array.isArray(parsed[key])) {
-      return { valid: false, error: `Missing or invalid array: ${key}` };
-    }
-  }
-
-  return {
-    valid: true,
-    data: parsed as unknown as CadenceBackupPayload,
-  };
 }
+
+const RECORD_TABLES = ['tags', 'recurring_rules', 'tasks', 'time_sessions', 'stretch_logs'] as const;
+type BackupRecord = Tag | RecurringRule | Task | TimeSession | StretchLog;
 
 export async function importBackupJson(
   userId: string,
@@ -243,200 +210,62 @@ export async function importBackupJson(
   nowIso: string = new Date().toISOString(),
 ): Promise<void> {
   const validation = validateBackupJson(payload);
-  if (!validation.valid) {
-    throw new Error(validation.error);
-  }
+  if (!validation.valid) throw new Error(validation.error);
+  if (mode !== 'merge' && mode !== 'replace') throw new Error('Invalid import mode');
   const data = validation.data;
-
-  await database.transaction(
-    'rw',
-    [
-      database.user_settings,
-      database.tags,
-      database.recurring_rules,
-      database.tasks,
-      database.time_sessions,
-      database.stretch_logs,
-      database.sync_outbox,
-    ],
-    async () => {
+  await database.transaction('rw', database.tables, async () => {
+    // Validate ownership for the whole graph BEFORE any mutation (including Replace).
+    for (const name of RECORD_TABLES) {
+      for (const row of data[name]) {
+        const existing = await database.table<BackupRecord, string>(name).get(row.id);
+        if (existing && existing.user_id !== userId) throw new Error(`Foreign account UUID: ${name}.${row.id}`);
+      }
+    }
+    const oldRows = await Promise.all(RECORD_TABLES.map(name =>
+      database.table<BackupRecord, string>(name).where('user_id').equals(userId).toArray()));
+    const revisionTime = new Date(Math.max(Date.parse(nowIso), ...oldRows.flat().map(r => Date.parse(r.updated_at) + 1),
+      ...RECORD_TABLES.flatMap(name => data[name].map(r => Date.parse(r.updated_at) + 1)))).toISOString();
+    const ids: Partial<Record<SyncTableName, string[]>> = {};
+    for (let i = 0; i < RECORD_TABLES.length; i++) {
+      const name = RECORD_TABLES[i];
+      const table = database.table<BackupRecord, string>(name);
+      ids[name] = data[name].map(r => r.id);
       if (mode === 'replace') {
-        await Promise.all([
-          database.user_settings.where('user_id').equals(userId).delete(),
-          database.tags.where('user_id').equals(userId).delete(),
-          database.recurring_rules.where('user_id').equals(userId).delete(),
-          database.tasks.where('user_id').equals(userId).delete(),
-          database.time_sessions.where('user_id').equals(userId).delete(),
-          database.stretch_logs.where('user_id').equals(userId).delete(),
-        ]);
-
-        if (data.settings) {
-          const s: UserSettings = {
-            ...data.settings,
-            user_id: userId,
-            updated_at: nowIso,
-          };
-          await database.user_settings.put(s);
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'user_settings',
-            recordId: userId,
-            operation: 'upsert',
-            updatedAt: nowIso,
-          });
-        }
-
-        const tags = data.tags.map((t) => ({ ...t, user_id: userId }));
-        const rules = data.recurring_rules.map((r) => ({ ...r, user_id: userId }));
-        const tasks = data.tasks.map((t) => ({ ...t, user_id: userId }));
-        const sessions = data.time_sessions.map((s) => ({ ...s, user_id: userId }));
-        const logs = data.stretch_logs.map((l) => ({ ...l, user_id: userId }));
-
-        if (tags.length) await database.tags.bulkPut(tags);
-        if (rules.length) await database.recurring_rules.bulkPut(rules);
-        if (tasks.length) await database.tasks.bulkPut(tasks);
-        if (sessions.length) await database.time_sessions.bulkPut(sessions);
-        if (logs.length) await database.stretch_logs.bulkPut(logs);
-
-        for (const t of tags) {
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'tags',
-            recordId: t.id,
-            operation: t.deleted_at ? 'delete' : 'upsert',
-            updatedAt: t.updated_at,
-          });
-        }
-        for (const r of rules) {
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'recurring_rules',
-            recordId: r.id,
-            operation: r.deleted_at ? 'delete' : 'upsert',
-            updatedAt: r.updated_at,
-          });
-        }
-        for (const t of tasks) {
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'tasks',
-            recordId: t.id,
-            operation: t.deleted_at ? 'delete' : 'upsert',
-            updatedAt: t.updated_at,
-          });
-        }
-        for (const s of sessions) {
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'time_sessions',
-            recordId: s.id,
-            operation: s.deleted_at ? 'delete' : 'upsert',
-            updatedAt: s.updated_at,
-          });
-        }
-        for (const l of logs) {
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'stretch_logs',
-            recordId: l.id,
-            operation: l.deleted_at ? 'delete' : 'upsert',
-            updatedAt: l.updated_at,
-          });
-        }
-        return;
-      }
-
-      // Merge mode: LWW by updated_at for settings/tags/recurring_rules/tasks;
-      // Append-only / UUID merge for time_sessions & stretch_logs.
-      if (data.settings) {
-        const existing = await database.user_settings.get(userId);
-        if (!existing || data.settings.updated_at > existing.updated_at) {
-          const merged: UserSettings = { ...data.settings, user_id: userId };
-          await database.user_settings.put(merged);
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'user_settings',
-            recordId: userId,
-            operation: 'upsert',
-            updatedAt: merged.updated_at,
-          });
+        const keep = new Set(ids[name]);
+        for (const row of oldRows[i]) {
+          if (!keep.has(row.id)) {
+            await table.put({ ...row, deleted_at: revisionTime, updated_at: revisionTime });
+            await enqueueOutbox(database, { userId, tableName: name, recordId: row.id, operation: 'delete', updatedAt: revisionTime });
+          }
         }
       }
-
-      for (const item of data.tags) {
-        const existing = await database.tags.get(item.id);
-        if (!existing || item.updated_at > existing.updated_at) {
-          const next = { ...item, user_id: userId };
-          await database.tags.put(next);
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'tags',
-            recordId: next.id,
-            operation: next.deleted_at ? 'delete' : 'upsert',
-            updatedAt: next.updated_at,
-          });
+      for (const row of data[name]) {
+        const existing = await table.get(row.id);
+        if (mode === 'replace' || !existing || Date.parse(row.updated_at) > Date.parse(existing.updated_at)) {
+          const next = { ...row, user_id: userId, ...(mode === 'replace' ? { updated_at: revisionTime } : {}) };
+          await table.put(next);
+          await enqueueOutbox(database, { userId, tableName: name, recordId: row.id,
+            operation: next.deleted_at ? 'delete' : 'upsert', updatedAt: next.updated_at });
         }
       }
-
-      for (const item of data.recurring_rules) {
-        const existing = await database.recurring_rules.get(item.id);
-        if (!existing || item.updated_at > existing.updated_at) {
-          const next = { ...item, user_id: userId };
-          await database.recurring_rules.put(next);
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'recurring_rules',
-            recordId: next.id,
-            operation: next.deleted_at ? 'delete' : 'upsert',
-            updatedAt: next.updated_at,
-          });
-        }
+    }
+    const settings = data.settings ?? (mode === 'replace' ? createDefaultUserSettings(userId, revisionTime) : null);
+    if (settings) {
+      const existing = await database.user_settings.get(userId);
+      if (mode === 'replace' || !existing || Date.parse(settings.updated_at) > Date.parse(existing.updated_at)) {
+        const next = { ...settings, user_id: userId, ...(mode === 'replace' ? { updated_at: revisionTime } : {}) };
+        await database.user_settings.put(next);
+        await enqueueOutbox(database, { userId, tableName: 'user_settings', recordId: userId, operation: 'upsert', updatedAt: next.updated_at });
       }
-
-      for (const item of data.tasks) {
-        const existing = await database.tasks.get(item.id);
-        if (!existing || item.updated_at > existing.updated_at) {
-          const next = { ...item, user_id: userId };
-          await database.tasks.put(next);
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'tasks',
-            recordId: next.id,
-            operation: next.deleted_at ? 'delete' : 'upsert',
-            updatedAt: next.updated_at,
-          });
-        }
+    }
+    if (mode === 'replace') {
+      await database.pomo_runtime_state.where('user_id').equals(userId).delete();
+      await database.stretch_runtime_state.where('user_id').equals(userId).delete();
+      // Durable offline intent: enumerate even cloud-only IDs before the next pull.
+      const marker = await database.sync_outbox.where('[table_name+record_id]').equals(['user_settings', userId]).first();
+      if (marker?.id !== undefined) {
+        await database.sync_outbox.update(marker.id, { replace: { ids }, revision: crypto.randomUUID() } satisfies Partial<SyncOutboxItem>);
       }
-
-      for (const item of data.time_sessions) {
-        const existing = await database.time_sessions.get(item.id);
-        if (!existing || item.updated_at > existing.updated_at) {
-          const next = { ...item, user_id: userId };
-          await database.time_sessions.put(next);
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'time_sessions',
-            recordId: next.id,
-            operation: next.deleted_at ? 'delete' : 'upsert',
-            updatedAt: next.updated_at,
-          });
-        }
-      }
-
-      for (const item of data.stretch_logs) {
-        const existing = await database.stretch_logs.get(item.id);
-        if (!existing || item.updated_at > existing.updated_at) {
-          const next = { ...item, user_id: userId };
-          await database.stretch_logs.put(next);
-          await enqueueOutbox(database, {
-            userId,
-            tableName: 'stretch_logs',
-            recordId: next.id,
-            operation: next.deleted_at ? 'delete' : 'upsert',
-            updatedAt: next.updated_at,
-          });
-        }
-      }
-    },
-  );
+    }
+  });
 }

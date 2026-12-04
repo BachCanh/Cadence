@@ -1,3 +1,4 @@
+import { sessionElapsedSec } from '@/utils/sessionElapsed';
 import {
   DndContext,
   PointerSensor,
@@ -99,10 +100,7 @@ export function TodayView({
     const closed = closedElapsedByTaskId.get(taskId) ?? 0;
     const active = activeSessionByTaskId.get(taskId);
     if (!active) return closed;
-    const live = Math.max(
-      0,
-      Math.floor((nowMs - Date.parse(active.started_at)) / 1000),
-    );
+    const live = sessionElapsedSec(active, nowMs);
     return closed + live;
   };
 

@@ -1,3 +1,4 @@
+import { sessionElapsedSec } from '../utils/sessionElapsed';
 import {
   addDays,
   endOfMonth,
@@ -133,10 +134,7 @@ function getPeriodRange(
 }
 
 function getSessionDurationSec(session: TimeSession, nowMs: number): number {
-  if (session.ended_at !== null) {
-    return session.duration_sec;
-  }
-  return Math.max(0, Math.floor((nowMs - Date.parse(session.started_at)) / 1000));
+  return sessionElapsedSec(session, nowMs);
 }
 
 function accumulateSessionIntoHours(

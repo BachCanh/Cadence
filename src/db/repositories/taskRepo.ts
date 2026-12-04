@@ -134,7 +134,8 @@ export async function updateTask(
         ...existing,
         ...patch,
         title: patch.title !== undefined ? patch.title.trim() : existing.title,
-        updated_at: nowIso,
+        // Two edits in one millisecond still need distinct LWW revisions.
+        updated_at: new Date(Math.max(Date.parse(nowIso), Date.parse(existing.updated_at) + 1)).toISOString(),
       };
 
       await database.tasks.put(updated);
@@ -143,7 +144,7 @@ export async function updateTask(
         tableName: 'tasks',
         recordId: taskId,
         operation: 'upsert',
-        updatedAt: nowIso,
+        updatedAt: updated.updated_at,
       });
 
       return updated;

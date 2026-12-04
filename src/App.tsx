@@ -122,14 +122,14 @@ export function App() {
   );
 
   const pomoStates = useLiveQuery(
-    () => (ready ? db.pomo_runtime_state.toArray() : []),
-    [ready],
+    () => (ready ? db.pomo_runtime_state.where('user_id').equals(userId).toArray() : []),
+    [ready, userId],
     [] as PomoRuntimeState[],
   );
 
   const stretchState = useLiveQuery(
-    () => (ready ? db.stretch_runtime_state.get('singleton') : undefined),
-    [ready],
+    () => (ready ? db.stretch_runtime_state.get(userId) : undefined),
+    [ready, userId],
   );
 
   const activeSessions = useMemo(
@@ -368,6 +368,7 @@ export function App() {
       {focusTaskId && (
         <FocusModeOverlay
           taskId={focusTaskId}
+          userId={userId}
           nowMs={nowMs}
           tags={tags}
           onClose={() => setFocusTaskId(null)}

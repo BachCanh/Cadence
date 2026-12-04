@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { db } from '@/db/dexie';
+import { bootstrapAccountData } from '@/sync/accountBootstrap';
 import { subscribeOutboxEnqueued } from '@/db/repositories/outbox';
 import { ensureUserSeed } from '@/db/seed';
 import {
@@ -26,7 +27,6 @@ import {
   flushOutbox,
   getLastSyncedAt,
   pullRemoteChanges,
-  reconcileLocalToRemote,
   subscribeRealtimeChanges,
   syncAll,
 } from '@/sync/syncEngine';
@@ -70,6 +70,8 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
   const initializedUserRef = useRef<string | null>(null);
 
   const userId = user?.id ?? null;
+  const currentUserRef = useRef<string | null>(userId);
+  currentUserRef.current = userId;
   const activeUserId = userId ?? LOCAL_GUEST_USER_ID;
   const isGuest = userId === null;
   const isAccountReady = userId ? bootstrappedUserId === userId : isAuthChecked;
@@ -92,10 +94,13 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
+    let authRevision = 0;
 
     // Register auth state listener BEFORE getCurrentSession (React 19 StrictMode safe)
     const unsub = onAuthStateChange((event, session) => {
       if (!active) return;
+      authRevision++;
+      currentUserRef.current = session?.user.id ?? null;
       if (event === 'SIGNED_OUT') {
         setUser(null);
       } else if (session?.user) {
@@ -107,9 +112,11 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
       setIsAuthChecked(true);
     });
 
+    const sessionRevision = authRevision;
     void getCurrentSession()
       .then((session) => {
-        if (!active) return;
+        if (!active || sessionRevision !== authRevision) return;
+        currentUserRef.current = session?.user.id ?? null;
         if (session?.user) {
           cleanAuthParamsFromUrl();
           setUser(session.user);
@@ -130,6 +137,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const runSync = useCallback(async (uid: string, fullSync: boolean) => {
+    if (currentUserRef.current !== uid) return;
     if (!isSupabaseConfigured || !supabase) {
       setSyncStatus('offline');
       return;
@@ -143,10 +151,12 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     setSyncError(null);
     try {
       await syncAll(uid, undefined, db, { fullSync });
+      if (currentUserRef.current !== uid) return;
       setLastSyncedAtState(getLastSyncedAt(uid));
       setSyncStatus('synced');
     } catch (err) {
       console.error('[Cadence Sync]', err);
+      if (currentUserRef.current !== uid) return;
       setSyncError(err instanceof Error ? err.message : 'Sync failed');
       setSyncStatus('error');
     }
@@ -185,16 +195,17 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
       setSyncError(null);
       try {
         if (initializedUserRef.current !== uid) {
-          if (navigator.onLine) {
-            await pullRemoteChanges(uid, undefined, db, { fullSync: true });
-          }
-          await mergeGuestDataToUser(uid, db);
-          await ensureUserSeed(uid, db);
-          initializedUserRef.current = uid;
-          if (navigator.onLine) {
-            await flushOutbox(uid, undefined, db);
-            await reconcileLocalToRemote(uid, undefined, db);
-          }
+          const completed = await bootstrapAccountData({
+            isCurrent: () => !cancelled && currentUserRef.current === uid,
+            pull: async () => { if (navigator.onLine) await pullRemoteChanges(uid, undefined, db, { fullSync: true }); },
+            mergeGuest: () => mergeGuestDataToUser(uid, db),
+            seed: () => ensureUserSeed(uid, db),
+            push: async () => {
+              initializedUserRef.current = uid;
+              if (navigator.onLine) await syncAll(uid, undefined, db, { fullSync: true });
+            },
+          });
+          if (!completed) return;
         } else if (navigator.onLine) {
           await syncAll(uid, undefined, db);
         }
@@ -205,6 +216,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         console.error('[Cadence Sync]', err);
+        if (cancelled || currentUserRef.current !== uid) return;
         await ensureUserSeed(uid, db);
         if (!cancelled) {
           setSyncError(err instanceof Error ? err.message : 'Sync failed');
@@ -220,6 +232,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     void bootstrapUserSync();
 
     unsubRealtime = subscribeRealtimeChanges(uid, () => {
+      if (cancelled || currentUserRef.current !== uid) return;
       setLastSyncedAtState(getLastSyncedAt(uid) ?? new Date().toISOString());
     });
 
