@@ -1,12 +1,17 @@
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CadenceDB } from '../../db/dexie';
 import { enqueueOutbox } from '../../db/repositories/outbox';
-import { createDefaultUserSettings } from '../../db/seed';
-import type { StretchLog, Task, TimeSession } from '../../types/models';
+import {
+  createDefaultUserSettings,
+  DEFAULT_SEED_UPDATED_AT,
+} from '../../db/seed';
+import type { StretchLog, Tag, Task, TimeSession } from '../../types/models';
 import {
   applyRemoteRecord,
   flushOutbox,
+  reconcileLocalToRemote,
+  syncAll,
   type SyncClientLike,
 } from '../syncEngine';
 
@@ -227,5 +232,193 @@ describe('syncEngine (LWW, Append-only UUID Merge, No Outbox Echo, Ordered Flush
     expect(res.pushedCount).toBe(2);
     expect(pushOrder).toEqual(['user_settings', 'tasks']);
     expect(await testDb.sync_outbox.count()).toBe(0);
+  });
+
+  it('logs console.error and keeps sync_outbox intact when flushOutbox encounters a Supabase error', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await testDb.tasks.put({
+        id: 'task-err',
+        user_id: userId,
+        logical_date: '2026-12-04',
+        title: 'Fail push',
+        notes: null,
+        priority: 'none',
+        tag_ids: [],
+        subtasks: [],
+        target_duration_sec: null,
+        scheduled_time: null,
+        is_deadline: false,
+        status: 'todo',
+        completed_at: null,
+        is_overtime: false,
+        sort_order: 1000,
+        recurring_rule_id: null,
+        carried_from_task_id: null,
+        carry_over_count: 0,
+        previous_logged_sec: 0,
+        updated_at: '2026-12-04T10:01:00.000Z',
+        deleted_at: null,
+      });
+
+      await enqueueOutbox(testDb, {
+        userId,
+        tableName: 'tasks',
+        recordId: 'task-err',
+        operation: 'upsert',
+        updatedAt: '2026-12-04T10:01:00.000Z',
+      });
+
+      const dbError = { message: 'RLS violation' };
+      const errClient: SyncClientLike = {
+        from: () => ({
+          upsert: async () => ({ error: dbError }),
+          delete: () => ({ eq: async () => ({ error: null }) }),
+          select: () => ({
+            eq: () =>
+              Object.assign(Promise.resolve({ data: [], error: null }), {
+                gte: async () => ({ data: [], error: null }),
+              }),
+          }),
+        }),
+      };
+
+      await expect(flushOutbox(userId, errClient, testDb)).rejects.toThrow(
+        'Sync upsert failed (tasks): RLS violation',
+      );
+      expect(errorSpy).toHaveBeenCalledWith('[Cadence Sync]', 'tasks', dbError);
+      expect(await testDb.sync_outbox.count()).toBe(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('reconciles local tasks and time_sessions to Supabase when sync_outbox is empty, skipping untouched default seeds when Cloud has data', async () => {
+    const cloudSettings = createDefaultUserSettings(
+      userId,
+      '2026-12-03T10:00:00.000Z',
+    );
+    const localUntouchedTag: Tag = {
+      id: 'local-default-tag',
+      user_id: userId,
+      name: 'Work',
+      color: '#F59E0B',
+      is_default: true,
+      updated_at: DEFAULT_SEED_UPDATED_AT,
+      deleted_at: null,
+    };
+    const cloudTag: Tag = {
+      id: 'cloud-tag-1',
+      user_id: userId,
+      name: 'Work',
+      color: '#F59E0B',
+      is_default: true,
+      updated_at: '2026-12-03T10:00:00.000Z',
+      deleted_at: null,
+    };
+
+    const missedTask: Task = {
+      id: 'missed-task-1',
+      user_id: userId,
+      logical_date: '2026-12-04',
+      title: 'Guest task missed by outbox',
+      notes: null,
+      priority: 'none',
+      tag_ids: [],
+      subtasks: [],
+      target_duration_sec: 1800,
+      scheduled_time: null,
+      is_deadline: false,
+      status: 'todo',
+      completed_at: null,
+      is_overtime: false,
+      sort_order: 1000,
+      recurring_rule_id: null,
+      carried_from_task_id: null,
+      carry_over_count: 0,
+      previous_logged_sec: 0,
+      updated_at: '2026-12-04T09:00:00.000Z',
+      deleted_at: null,
+    };
+
+    const missedSession: TimeSession = {
+      id: 'missed-session-1',
+      user_id: userId,
+      task_id: missedTask.id,
+      logical_date: '2026-12-04',
+      started_at: '2026-12-04T09:05:00.000Z',
+      ended_at: '2026-12-04T09:35:00.000Z',
+      duration_sec: 1800,
+      mode: 'stopwatch',
+      pomo_state: null,
+      is_manual: false,
+      updated_at: '2026-12-04T09:35:00.000Z',
+      deleted_at: null,
+    };
+
+    await testDb.user_settings.put(
+      createDefaultUserSettings(userId, DEFAULT_SEED_UPDATED_AT),
+    );
+    await testDb.tags.put(localUntouchedTag);
+    await testDb.tasks.put(missedTask);
+    await testDb.time_sessions.put(missedSession);
+
+    // Outbox is completely empty
+    expect(await testDb.sync_outbox.count()).toBe(0);
+
+    const remoteStore: Record<string, Record<string, unknown>[]> = {
+      user_settings: [cloudSettings as unknown as Record<string, unknown>],
+      tags: [cloudTag as unknown as Record<string, unknown>],
+      recurring_rules: [],
+      tasks: [],
+      time_sessions: [],
+      stretch_logs: [],
+    };
+    const upsertedTables: string[] = [];
+
+    const mockClient: SyncClientLike = {
+      from: (table: string) => ({
+        upsert: async (values: unknown) => {
+          upsertedTables.push(table);
+          const row = values as Record<string, unknown>;
+          const pk = table === 'user_settings' ? 'user_id' : 'id';
+          const list = remoteStore[table] ?? [];
+          const idx = list.findIndex((r) => r[pk] === row[pk]);
+          if (idx >= 0) {
+            list[idx] = row;
+          } else {
+            list.push(row);
+          }
+          remoteStore[table] = list;
+          return { error: null };
+        },
+        delete: () => ({ eq: async () => ({ error: null }) }),
+        select: () => ({
+          eq: () =>
+            Object.assign(
+              Promise.resolve({ data: remoteStore[table] ?? [], error: null }),
+              {
+                gte: async () => ({ data: remoteStore[table] ?? [], error: null }),
+              },
+            ),
+        }),
+      }),
+    };
+
+    await syncAll(userId, mockClient, testDb, { fullSync: true });
+
+    expect(upsertedTables).toEqual(['tasks', 'time_sessions']);
+    expect(remoteStore.tasks).toHaveLength(1);
+    expect((remoteStore.tasks[0] as unknown as Task).id).toBe(missedTask.id);
+    expect(remoteStore.time_sessions).toHaveLength(1);
+    expect((remoteStore.time_sessions[0] as unknown as TimeSession).id).toBe(
+      missedSession.id,
+    );
+    // Untouched default tag was not pushed to Cloud
+    expect(remoteStore.tags).toHaveLength(1);
+
+    // Direct call when already synced pushes 0
+    const secondRun = await reconcileLocalToRemote(userId, mockClient, testDb);
+    expect(secondRun.pushedCount).toBe(0);
   });
 });

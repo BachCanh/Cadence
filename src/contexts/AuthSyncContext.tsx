@@ -26,6 +26,7 @@ import {
   flushOutbox,
   getLastSyncedAt,
   pullRemoteChanges,
+  reconcileLocalToRemote,
   subscribeRealtimeChanges,
   syncAll,
 } from '@/sync/syncEngine';
@@ -68,9 +69,10 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
   const [syncError, setSyncError] = useState<string | null>(null);
   const initializedUserRef = useRef<string | null>(null);
 
-  const activeUserId = user?.id ?? LOCAL_GUEST_USER_ID;
-  const isGuest = user === null;
-  const isAccountReady = user ? bootstrappedUserId === user.id : isAuthChecked;
+  const userId = user?.id ?? null;
+  const activeUserId = userId ?? LOCAL_GUEST_USER_ID;
+  const isGuest = userId === null;
+  const isAccountReady = userId ? bootstrappedUserId === userId : isAuthChecked;
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -127,9 +129,9 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const syncNow = useCallback(async () => {
-    if (!user || !isSupabaseConfigured || !supabase) {
-      setSyncStatus('guest');
+  const runSync = useCallback(async (uid: string, fullSync: boolean) => {
+    if (!isSupabaseConfigured || !supabase) {
+      setSyncStatus('offline');
       return;
     }
     if (!navigator.onLine) {
@@ -140,18 +142,26 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     setSyncStatus('syncing');
     setSyncError(null);
     try {
-      await syncAll(user.id, undefined, db);
-      setLastSyncedAtState(getLastSyncedAt(user.id));
+      await syncAll(uid, undefined, db, { fullSync });
+      setLastSyncedAtState(getLastSyncedAt(uid));
       setSyncStatus('synced');
     } catch (err) {
       console.error('[Cadence Sync]', err);
       setSyncError(err instanceof Error ? err.message : 'Sync failed');
       setSyncStatus('error');
     }
-  }, [user]);
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    if (!userId || !isSupabaseConfigured || !supabase) {
+      setSyncStatus('guest');
+      return;
+    }
+    await runSync(userId, true);
+  }, [userId, runSync]);
 
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       initializedUserRef.current = null;
       setBootstrappedUserId(null);
       setSyncStatus('guest');
@@ -161,12 +171,12 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     }
 
     if (!isSupabaseConfigured || !supabase) {
-      setBootstrappedUserId(user.id);
+      setBootstrappedUserId(userId);
       setSyncStatus('offline');
       return;
     }
 
-    const uid = user.id;
+    const uid = userId;
     let cancelled = false;
     let unsubRealtime = () => {};
 
@@ -180,10 +190,11 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
           }
           await mergeGuestDataToUser(uid, db);
           await ensureUserSeed(uid, db);
+          initializedUserRef.current = uid;
           if (navigator.onLine) {
             await flushOutbox(uid, undefined, db);
+            await reconcileLocalToRemote(uid, undefined, db);
           }
-          initializedUserRef.current = uid;
         } else if (navigator.onLine) {
           await syncAll(uid, undefined, db);
         }
@@ -243,11 +254,11 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     });
 
     const onOnline = () => {
-      void syncNow();
+      void runSync(uid, false);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        void syncNow();
+        void runSync(uid, false);
       }
     };
 
@@ -255,7 +266,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', onVisibility);
     const intervalId = window.setInterval(() => {
       if (navigator.onLine) {
-        void syncNow();
+        void runSync(uid, false);
       }
     }, 15000);
 
@@ -270,7 +281,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', onVisibility);
       window.clearInterval(intervalId);
     };
-  }, [user, syncNow]);
+  }, [userId, runSync]);
 
   const handleSignOut = useCallback(async () => {
     await signOut();

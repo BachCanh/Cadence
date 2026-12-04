@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type CadenceDB, db } from '../db/dexie';
+import { DEFAULT_SEED_UPDATED_AT } from '../db/seed';
 import type {
   RecurringRule,
   StretchLog,
@@ -56,6 +57,12 @@ export interface SyncClientLike {
 
 const LAST_SYNCED_KEY_PREFIX = 'cadence_last_synced_at_';
 const syncLocks = new Map<string, Promise<void>>();
+const LWW_TABLES = new Set<SyncTableName>([
+  'user_settings',
+  'tags',
+  'recurring_rules',
+  'tasks',
+]);
 
 export function getLastSyncedAt(userId: string): string | null {
   if (typeof window === 'undefined' || !window.localStorage) return null;
@@ -144,6 +151,7 @@ export async function flushOutbox(
   }
 
   let pushedCount = 0;
+  const errors: string[] = [];
 
   for (const tableName of SYNC_TABLE_ORDER) {
     const items = allItems.filter((item) => item.table_name === tableName);
@@ -158,14 +166,19 @@ export async function flushOutbox(
           .eq(pkCol, item.record_id);
 
         if (error) {
-          throw new Error(`Sync delete failed (${tableName}): ${error.message}`);
+          console.error('[Cadence Sync]', tableName, error);
+          errors.push(`Sync delete failed (${tableName}): ${error.message}`);
+          continue;
         }
       } else {
         const record = await database.table(tableName).get(item.record_id);
-        if (!record || record.user_id !== userId) {
+        if (!record) {
           if (item.id !== undefined) {
             await database.sync_outbox.delete(item.id);
           }
+          continue;
+        }
+        if (record.user_id !== userId) {
           continue;
         }
 
@@ -175,7 +188,9 @@ export async function flushOutbox(
           .upsert(record, { onConflict });
 
         if (error) {
-          throw new Error(`Sync upsert failed (${tableName}): ${error.message}`);
+          console.error('[Cadence Sync]', tableName, error);
+          errors.push(`Sync upsert failed (${tableName}): ${error.message}`);
+          continue;
         }
       }
 
@@ -184,6 +199,10 @@ export async function flushOutbox(
       }
       pushedCount += 1;
     }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(errors.join('; '));
   }
 
   return { pushedCount };
@@ -213,6 +232,7 @@ export async function pullRemoteChanges(
       : await query;
 
     if (error) {
+      console.error('[Cadence Sync]', tableName, error);
       throw new Error(`Sync pull failed (${tableName}): ${error.message}`);
     }
 
@@ -233,7 +253,117 @@ export async function pullRemoteChanges(
 }
 
 /**
- * Runs bidirectional sync (pull then flush outbox) with per-user concurrency lock.
+ * Reconciles all local records belonging to `userId` against Supabase,
+ * pushing any missing or newer local records that were missed by `sync_outbox`.
+ */
+export async function reconcileLocalToRemote(
+  userId: string,
+  client: SyncClientLike | null = supabase as unknown as SyncClientLike | null,
+  database: CadenceDB = db,
+): Promise<{ pushedCount: number }> {
+  if (!client) {
+    return { pushedCount: 0 };
+  }
+
+  let pushedCount = 0;
+  const errors: string[] = [];
+
+  for (const tableName of SYNC_TABLE_ORDER) {
+    let localRecords: SyncRecordMap[typeof tableName][];
+    if (tableName === 'user_settings') {
+      const settings = await database.user_settings.get(userId);
+      localRecords = settings ? [settings] : [];
+    } else {
+      localRecords = (await database
+        .table(tableName)
+        .where('user_id')
+        .equals(userId)
+        .toArray()) as SyncRecordMap[typeof tableName][];
+    }
+
+    if (localRecords.length === 0) {
+      continue;
+    }
+
+    const { data, error } = await client
+      .from(tableName)
+      .select('*')
+      .eq('user_id', userId);
+
+    if (error) {
+      console.error('[Cadence Sync]', tableName, error);
+      errors.push(`Sync reconcile fetch failed (${tableName}): ${error.message}`);
+      continue;
+    }
+
+    const remoteById = new Map<string, SyncRecordMap[typeof tableName]>();
+    if (data) {
+      for (const row of data) {
+        const typedRow = row as SyncRecordMap[typeof tableName];
+        remoteById.set(getRecordId(tableName, typedRow), typedRow);
+      }
+    }
+    const remoteHasData = remoteById.size > 0;
+
+    for (const local of localRecords) {
+      const key = getRecordId(tableName, local);
+      const remote = remoteById.get(key);
+
+      if (
+        LWW_TABLES.has(tableName) &&
+        local.updated_at === DEFAULT_SEED_UPDATED_AT &&
+        remoteHasData
+      ) {
+        continue;
+      }
+
+      const shouldPush =
+        !remote ||
+        Date.parse(local.updated_at) > Date.parse(remote.updated_at);
+
+      if (!shouldPush) {
+        continue;
+      }
+
+      const onConflict = tableName === 'user_settings' ? 'user_id' : 'id';
+      const { error: upsertError } = await client
+        .from(tableName)
+        .upsert(local, { onConflict });
+
+      if (upsertError) {
+        console.error('[Cadence Sync]', tableName, upsertError);
+        errors.push(
+          `Sync reconcile upsert failed (${tableName}): ${upsertError.message}`,
+        );
+        continue;
+      }
+
+      pushedCount += 1;
+
+      const outboxEntry = await database.sync_outbox
+        .where('[table_name+record_id]')
+        .equals([tableName, key])
+        .first();
+      if (
+        outboxEntry &&
+        outboxEntry.id !== undefined &&
+        outboxEntry.updated_at <= local.updated_at
+      ) {
+        await database.sync_outbox.delete(outboxEntry.id);
+      }
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(errors.join('; '));
+  }
+
+  return { pushedCount };
+}
+
+/**
+ * Runs bidirectional sync (pull then flush outbox, plus full reconcile when `fullSync` is set)
+ * with a per-user concurrency lock.
  */
 export async function syncAll(
   userId: string,
@@ -251,6 +381,9 @@ export async function syncAll(
   const run = (async () => {
     await pullRemoteChanges(userId, client, database, options);
     await flushOutbox(userId, client, database);
+    if (options?.fullSync) {
+      await reconcileLocalToRemote(userId, client, database);
+    }
   })().finally(() => {
     syncLocks.delete(userId);
   });
