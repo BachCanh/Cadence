@@ -13,6 +13,18 @@ export interface EnqueueOutboxInput {
   updatedAt: string;
 }
 
+type OutboxEnqueuedListener = (userId: string) => void;
+const outboxListeners = new Set<OutboxEnqueuedListener>();
+
+export function subscribeOutboxEnqueued(
+  listener: OutboxEnqueuedListener,
+): () => void {
+  outboxListeners.add(listener);
+  return () => {
+    outboxListeners.delete(listener);
+  };
+}
+
 export async function enqueueOutbox(
   database: CadenceDB,
   input: EnqueueOutboxInput,
@@ -44,4 +56,8 @@ export async function enqueueOutbox(
       updated_at: input.updatedAt,
     });
   });
+
+  for (const listener of outboxListeners) {
+    listener(input.userId);
+  }
 }

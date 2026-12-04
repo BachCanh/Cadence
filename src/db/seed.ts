@@ -4,6 +4,9 @@ import {
   type UserSettings,
 } from '../types/models';
 import { type CadenceDB, db } from './dexie';
+import { enqueueOutbox } from './repositories/outbox';
+
+export const DEFAULT_SEED_UPDATED_AT = '1970-01-01T00:00:00.000Z';
 
 export const DEFAULT_TAG_TEMPLATES: ReadonlyArray<{ name: string; color: string }> = [
   { name: 'Project', color: '#3B82F6' },
@@ -40,38 +43,60 @@ export function createDefaultUserSettings(
   };
 }
 
-export async function ensureGuestSeed(database: CadenceDB = db): Promise<void> {
+export async function ensureUserSeed(
+  userId: string,
+  database: CadenceDB = db,
+): Promise<void> {
   await database.transaction(
     'rw',
-    [database.user_settings, database.tags],
+    [database.user_settings, database.tags, database.sync_outbox],
     async () => {
-      const nowIso = new Date().toISOString();
+      const seedIso = DEFAULT_SEED_UPDATED_AT;
 
-      const existingSettings = await database.user_settings.get(LOCAL_GUEST_USER_ID);
+      const existingSettings = await database.user_settings.get(userId);
       if (!existingSettings) {
-        await database.user_settings.add(
-          createDefaultUserSettings(LOCAL_GUEST_USER_ID, nowIso),
-        );
+        const createdSettings = createDefaultUserSettings(userId, seedIso);
+        await database.user_settings.add(createdSettings);
+        await enqueueOutbox(database, {
+          userId,
+          tableName: 'user_settings',
+          recordId: userId,
+          operation: 'upsert',
+          updatedAt: seedIso,
+        });
       }
 
       const existingTagCount = await database.tags
         .where('user_id')
-        .equals(LOCAL_GUEST_USER_ID)
+        .equals(userId)
         .count();
 
       if (existingTagCount === 0) {
         const defaultTags: Tag[] = DEFAULT_TAG_TEMPLATES.map((template) => ({
           id: crypto.randomUUID(),
-          user_id: LOCAL_GUEST_USER_ID,
+          user_id: userId,
           name: template.name,
           color: template.color,
           is_default: true,
-          updated_at: nowIso,
+          updated_at: seedIso,
           deleted_at: null,
         }));
 
         await database.tags.bulkAdd(defaultTags);
+        for (const tag of defaultTags) {
+          await enqueueOutbox(database, {
+            userId,
+            tableName: 'tags',
+            recordId: tag.id,
+            operation: 'upsert',
+            updatedAt: seedIso,
+          });
+        }
       }
     },
   );
+}
+
+export async function ensureGuestSeed(database: CadenceDB = db): Promise<void> {
+  await ensureUserSeed(LOCAL_GUEST_USER_ID, database);
 }
