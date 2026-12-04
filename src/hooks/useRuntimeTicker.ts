@@ -1,0 +1,271 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { db } from '@/db/dexie';
+import {
+  evaluatePeriodicAlert,
+  evaluateScheduledTimeAlerts,
+} from '@/engines/alertEngine';
+import {
+  evaluateStretchTick,
+  handlePomodoroBreakCompleted,
+} from '@/engines/stretchEngine';
+import {
+  completePomodoroBreak,
+  evaluateTimerTick,
+  skipPomodoroBreak,
+  startTimer,
+} from '@/engines/timerEngine';
+import type { UserSettings } from '@/types/models';
+import { sendLocalNotification } from '@/utils/notifications';
+import {
+  playPomodoroChime,
+  playStretchChime,
+  playTaskCompleteChime,
+} from '@/utils/sound';
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void | Promise<void>;
+}
+
+export interface AppToast {
+  id: string;
+  message: string;
+  tone?: 'info' | 'success' | 'warning';
+  action?: ToastAction;
+}
+
+export function useRuntimeTicker(
+  userId: string,
+  ready: boolean,
+  logicalDate: string,
+  settings: UserSettings | undefined,
+) {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [toasts, setToasts] = useState<AppToast[]>([]);
+  const tickingRef = useRef(false);
+  const lastPeriodicAlertAtRef = useRef<Date>(new Date());
+  const notifiedScheduledRef = useRef<{ date: string; ids: Set<string> }>({
+    date: logicalDate,
+    ids: new Set(),
+  });
+
+  const soundEnabled = settings?.sound_enabled ?? true;
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (toast: Omit<AppToast, 'id'>, autoDismissMs = 6000) => {
+      const id = crypto.randomUUID();
+      setToasts((prev) => [...prev, { ...toast, id }]);
+      if (autoDismissMs > 0) {
+        window.setTimeout(() => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        }, autoDismissMs);
+      }
+    },
+    [],
+  );
+
+  const finishPomodoroBreak = useCallback(async (taskId: string) => {
+    const res = await completePomodoroBreak(taskId, db);
+    if (res.shouldResetStretch) {
+      await handlePomodoroBreakCompleted(new Date(), db);
+    }
+  }, []);
+
+  const skipPomoBreak = useCallback(async (taskId: string) => {
+    await skipPomodoroBreak(taskId, db);
+  }, []);
+
+  const runTick = useCallback(async () => {
+    const now = Date.now();
+    setNowMs(now);
+
+    if (!ready || tickingRef.current) return;
+    tickingRef.current = true;
+
+    try {
+      const nowDate = new Date(now);
+      if (notifiedScheduledRef.current.date !== logicalDate) {
+        notifiedScheduledRef.current = { date: logicalDate, ids: new Set() };
+      }
+
+      const [activeSessions, pomoStates] = await Promise.all([
+        db.time_sessions.where('user_id').equals(userId).toArray(),
+        db.pomo_runtime_state.toArray(),
+      ]);
+
+      const taskIds = new Set<string>();
+      for (const s of activeSessions) {
+        if (s.deleted_at === null && s.ended_at === null) {
+          taskIds.add(s.task_id);
+        }
+      }
+      for (const p of pomoStates) {
+        taskIds.add(p.task_id);
+      }
+
+      // 1 & 2. Target Duration & Pomodoro Work/Break events
+      for (const taskId of taskIds) {
+        const result = await evaluateTimerTick(taskId, nowDate, db);
+
+        if (result.event === 'target_reached' && result.task) {
+          if (soundEnabled) playTaskCompleteChime();
+          void sendLocalNotification(
+            'Hoàn thành mục tiêu',
+            `Đã đạt mục tiêu cho "${result.task.title}"`,
+          );
+          pushToast(
+            {
+              message: `Hoàn thành mục tiêu "${result.task.title}"`,
+              tone: 'success',
+              action: {
+                label: 'Làm thêm (Overtime)',
+                onClick: async () => {
+                  await startTimer({
+                    taskId,
+                    mode: 'stopwatch',
+                    now: new Date(),
+                    database: db,
+                  });
+                },
+              },
+            },
+            10000,
+          );
+        } else if (result.event === 'pomo_work_completed' && result.task) {
+          if (soundEnabled) playPomodoroChime();
+          const breakLabel =
+            result.pomoState?.phase === 'long_break' ? 'nghỉ dài' : 'nghỉ ngắn';
+          void sendLocalNotification(
+            'Hết phiên Pomodoro',
+            `"${result.task.title}" chuyển sang ${breakLabel}`,
+          );
+          pushToast({
+            message: `Xong phiên Pomodoro "${result.task.title}" — chuyển sang ${breakLabel}`,
+            tone: 'info',
+          });
+        } else if (result.event === 'pomo_break_completed' && result.task) {
+          if (soundEnabled) playPomodoroChime();
+          void sendLocalNotification(
+            'Hết giờ nghỉ Pomodoro',
+            `Sẵn sàng quay lại "${result.task.title}"`,
+          );
+          pushToast(
+            {
+              message: `Hết giờ nghỉ Pomodoro cho "${result.task.title}"`,
+              tone: 'warning',
+              action: {
+                label: 'Hoàn tất nghỉ',
+                onClick: async () => {
+                  await finishPomodoroBreak(taskId);
+                },
+              },
+            },
+            10000,
+          );
+        }
+      }
+
+      // 3. Scheduled / Deadline alerts
+      const scheduledDue = await evaluateScheduledTimeAlerts({
+        userId,
+        logicalDate,
+        notifiedTaskIds: notifiedScheduledRef.current.ids,
+        now: nowDate,
+        database: db,
+      });
+
+      for (const item of scheduledDue) {
+        notifiedScheduledRef.current.ids.add(item.task.id);
+        if (soundEnabled) playTaskCompleteChime();
+        const title = item.is_deadline
+          ? `Sắp/đến hạn Deadline (${item.scheduled_time})`
+          : `Đến giờ dự kiến (${item.scheduled_time})`;
+        void sendLocalNotification(title, item.task.title);
+        pushToast(
+          {
+            message: `${title}: "${item.task.title}"`,
+            tone: item.is_deadline ? 'warning' : 'info',
+          },
+          8000,
+        );
+      }
+
+      // 4. Periodic incomplete-task alert (no Quiet Hours, auto-stops at 100%)
+      const periodic = await evaluatePeriodicAlert({
+        userId,
+        logicalDate,
+        lastAlertAt: lastPeriodicAlertAtRef.current,
+        now: nowDate,
+        database: db,
+      });
+
+      if (periodic.shouldAlert) {
+        lastPeriodicAlertAtRef.current = nowDate;
+        if (soundEnabled) playTaskCompleteChime();
+        const topTitle = periodic.topTasks[0]?.title;
+        const body = topTitle
+          ? `Còn ${periodic.remainingCount}/${periodic.totalCount} task chưa xong (ưu tiên: ${topTitle})`
+          : `Còn ${periodic.remainingCount}/${periodic.totalCount} task chưa xong`;
+        void sendLocalNotification('Nhắc việc định kỳ Cadence', body);
+        pushToast({ message: body, tone: 'info' }, 7000);
+      }
+
+      // 5. Stretch Break 60m & completion events
+      const stretchTick = await evaluateStretchTick(userId, nowDate, db);
+      if (stretchTick.event === 'stretch_prompt') {
+        if (soundEnabled) playStretchChime();
+        void sendLocalNotification(
+          'Đến lúc đứng dậy giãn cơ!',
+          'Bạn đã ngồi làm việc liên tục đủ thời gian cấu hình.',
+        );
+      } else if (stretchTick.event === 'stretch_break_completed') {
+        if (soundEnabled) playStretchChime();
+        void sendLocalNotification(
+          'Hết giờ nghỉ giãn cơ',
+          'Bạn có thể quay lại làm việc ngay.',
+        );
+      }
+    } finally {
+      tickingRef.current = false;
+    }
+  }, [
+    ready,
+    userId,
+    logicalDate,
+    soundEnabled,
+    pushToast,
+    finishPomodoroBreak,
+  ]);
+
+  useEffect(() => {
+    void runTick();
+    const intervalId = window.setInterval(() => {
+      void runTick();
+    }, 1000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void runTick();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [runTick]);
+
+  return {
+    nowMs,
+    toasts,
+    pushToast,
+    dismissToast,
+    finishPomodoroBreak,
+    skipPomoBreak,
+  };
+}
