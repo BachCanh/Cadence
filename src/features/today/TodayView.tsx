@@ -229,8 +229,8 @@ export function TodayView({
         </div>
 
         {/* Search + Priority filter */}
-        <div className="flex items-center gap-2">
-          <div className="h-8 flex items-center gap-1.5 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="h-9 sm:h-8 flex-1 sm:flex-none flex items-center gap-1.5 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs focus-within:border-[var(--indigo)]/60 transition-colors">
             <Search size={13} className="text-[var(--faint)] shrink-0" />
             <input
               ref={searchInputRef}
@@ -238,7 +238,7 @@ export function TodayView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Tìm task... (/)"
-              className="w-28 sm:w-36 bg-transparent border-0 outline-none text-xs text-[var(--text)] placeholder:text-[var(--faint)]"
+              className="w-full sm:w-36 bg-transparent border-0 outline-none text-xs text-[var(--text)] placeholder:text-[var(--faint)]"
             />
             {searchQuery && (
               <button
@@ -258,7 +258,7 @@ export function TodayView({
             onChange={(e) =>
               setPriorityFilter(e.target.value as Priority | 'all')
             }
-            className="h-8 px-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--muted-text)] outline-none"
+            className="h-9 sm:h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--muted-text)] outline-none shrink-0"
           >
             <option value="all">All Priority</option>
             <option value="high">High</option>

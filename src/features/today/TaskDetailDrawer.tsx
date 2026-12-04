@@ -202,8 +202,16 @@ export function TaskDetailDrawer({
         onClick={onClose}
         className="fixed inset-0 z-40 bg-black/40 border-0"
       />
-      <aside className="fixed z-50 right-0 bottom-0 lg:top-0 w-full lg:w-[380px] h-[90dvh] lg:h-dvh bg-[var(--canvas)] border-t lg:border-t-0 lg:border-l border-[var(--border)] rounded-t-2xl lg:rounded-none shadow-2xl flex flex-col">
-        <div className="h-13 px-4 flex items-center justify-between border-b border-[var(--border)] shrink-0">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chi tiết Task"
+        className="fixed z-50 right-0 bottom-0 lg:top-0 w-full lg:w-[380px] h-[90dvh] lg:h-dvh bg-[var(--canvas)] border-t lg:border-t-0 lg:border-l border-[var(--border)] rounded-t-2xl lg:rounded-none shadow-2xl flex flex-col"
+      >
+        <div className="lg:hidden flex justify-center pt-2 pb-0.5 shrink-0">
+          <span className="w-9 h-1 rounded-full bg-[var(--border)]" />
+        </div>
+        <div className="h-12 px-4 flex items-center justify-between border-b border-[var(--border)] shrink-0">
           <span className="text-xs font-semibold">Chi tiết Task</span>
           <button
             type="button"
@@ -243,7 +251,7 @@ export function TaskDetailDrawer({
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="flex-1 overflow-y-auto p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           {tab === 'Details' ? (
             <div className="space-y-4">
               {/* Title + complete checkbox */}

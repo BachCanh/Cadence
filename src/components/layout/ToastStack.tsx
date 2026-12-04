@@ -11,7 +11,7 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed z-50 bottom-36 lg:bottom-20 left-1/2 -translate-x-1/2 flex flex-col gap-2 w-[min(92vw,420px)] pointer-events-none">
+    <div className="fixed z-50 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] lg:bottom-20 left-1/2 -translate-x-1/2 flex flex-col gap-2 w-[min(92vw,420px)] pointer-events-none">
       {toasts.map((toast) => (
         <div
           key={toast.id}

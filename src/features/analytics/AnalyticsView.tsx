@@ -289,8 +289,8 @@ export function AnalyticsView({
               Chưa có dữ liệu phiên làm việc trong kỳ.
             </div>
           ) : (
-            <div className="flex items-center gap-3 h-44">
-              <div className="w-1/2 h-full relative">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:h-44">
+              <div className="w-full sm:w-1/2 h-40 sm:h-full relative">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie

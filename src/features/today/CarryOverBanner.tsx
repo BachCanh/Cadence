@@ -75,7 +75,7 @@ export function CarryOverBanner({
 
   return (
     <div className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center gap-2.5 sm:gap-3">
         <div className="w-8 h-8 rounded-lg bg-[var(--surface-2)] text-[var(--muted-text)] grid place-items-center shrink-0">
           <ArrowDown size={15} />
         </div>
@@ -87,22 +87,24 @@ export function CarryOverBanner({
             Chuyển sang hôm nay và giữ lịch sử ngày cũ
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => setReviewOpen((o) => !o)}
-          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--indigo)] hover:underline shrink-0"
-        >
-          <span>Review &amp; Move</span>
-          <ArrowRight size={13} />
-        </button>
-        <button
-          type="button"
-          aria-label="Dismiss carry-over banner"
-          onClick={() => setDismissedDate(logicalDate)}
-          className="text-[var(--faint)] hover:text-[var(--text)] p-1"
-        >
-          <X size={14} />
-        </button>
+        <div className="flex items-center gap-2 w-full sm:w-auto justify-end pl-10 sm:pl-0 shrink-0">
+          <button
+            type="button"
+            onClick={() => setReviewOpen((o) => !o)}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--indigo)] hover:underline shrink-0"
+          >
+            <span>Review &amp; Move</span>
+            <ArrowRight size={13} />
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss carry-over banner"
+            onClick={() => setDismissedDate(logicalDate)}
+            className="text-[var(--faint)] hover:text-[var(--text)] p-1"
+          >
+            <X size={14} />
+          </button>
+        </div>
       </div>
 
       {reviewOpen && (

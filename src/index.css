@@ -56,6 +56,18 @@
     color: var(--text);
     font-family: var(--font-sans);
     font-size: 14px;
+    overflow-x: clip;
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Prevent iOS Safari / PWA auto-zoom when focusing inputs < 16px */
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   button {
