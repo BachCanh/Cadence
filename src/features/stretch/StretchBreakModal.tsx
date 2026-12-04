@@ -114,14 +114,21 @@ export function StretchBreakModal({
         : 'prompting';
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs grid place-items-center p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Nhắc nhở giãn cơ"
+      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs grid place-items-center p-4"
+    >
       <div className="relative w-full max-w-[380px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-2xl">
         {viewState === 'prompting' && (
           <button
             type="button"
-            aria-label="Close modal"
-            onClick={() => void handleSnooze()}
-            className="absolute top-3 right-3 p-1.5 text-[var(--faint)] hover:text-[var(--text)]"
+            aria-label="Đóng nhắc nhở giãn cơ"
+            onClick={() =>
+              status === 'prompting' ? void handleSnooze() : onCloseForceOpen()
+            }
+            className="absolute top-3 right-3 p-1.5 rounded-md text-[var(--faint)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors"
           >
             <X size={16} />
           </button>

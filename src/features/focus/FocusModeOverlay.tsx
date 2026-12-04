@@ -155,7 +155,12 @@ export function FocusModeOverlay({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[var(--canvas)] flex flex-col overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Focus Mode"
+      className="fixed inset-0 z-50 bg-[var(--canvas)] flex flex-col overflow-y-auto"
+    >
       {/* Header */}
       <header className="h-14 px-5 flex items-center justify-between border-b border-[var(--border)] shrink-0">
         <div className="flex items-center gap-2 font-bold text-sm">

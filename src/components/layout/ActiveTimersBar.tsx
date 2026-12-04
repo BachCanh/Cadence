@@ -74,7 +74,7 @@ export function ActiveTimersBar({
   }
 
   return (
-    <div className="fixed z-30 bottom-[72px] lg:bottom-5 left-3 right-3 lg:left-[calc(240px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]">
+    <div className="fixed z-30 bottom-[72px] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]">
       <div className="flex items-center gap-2.5 p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md shadow-lg overflow-x-auto">
         <div className="flex items-center gap-2.5 flex-1 min-w-0 overflow-x-auto">
           {activeSessions.map((session) => {

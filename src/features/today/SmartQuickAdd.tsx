@@ -132,7 +132,7 @@ export function SmartQuickAdd({
   };
 
   return (
-    <section className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5">
+    <section className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition-colors focus-within:border-[var(--indigo)]/60">
       <div className="min-h-[50px] flex items-center gap-2">
         <Plus size={18} className="text-[var(--indigo)] shrink-0" />
         <input

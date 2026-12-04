@@ -346,7 +346,7 @@ export function SettingsView({
           <div>
             <h3 className="text-xs font-semibold">Account &amp; Cloud Sync</h3>
             <p className="text-[11px] text-[var(--faint)] mt-0.5">
-              Đồng bộ đa thiết bị (Bước 5)
+              Đồng bộ đa thiết bị qua Supabase Cloud
             </p>
           </div>
         </div>
