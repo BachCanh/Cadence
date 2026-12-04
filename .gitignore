@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Reference UI directory (ignored)
+v0/
+
 # Build & PWA outputs
 dist/
 dist-ssr/
