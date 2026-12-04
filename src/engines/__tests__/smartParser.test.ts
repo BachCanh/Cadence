@@ -86,4 +86,46 @@ describe('smartParser (VI & EN + Patch v1.1 connector cleanup)', () => {
     expect(res.is_deadline).toBe(false);
     expect(res.priority).toBe('high');
   });
+
+  it('parses English and Vietnamese word-number durations for Voice input', () => {
+    const enThirty = parseTaskInput('speakers for thirty minutes');
+    expect(enThirty.title).toBe('speakers');
+    expect(enThirty.target_duration_sec).toBe(1800);
+
+    const enHalfHour = parseTaskInput('half an hour on English');
+    expect(enHalfHour.title).toBe('English');
+    expect(enHalfHour.target_duration_sec).toBe(1800);
+
+    const viHalfHour = parseTaskInput('nửa tiếng tập thể dục');
+    expect(viHalfHour.title).toBe('tập thể dục');
+    expect(viHalfHour.target_duration_sec).toBe(1800);
+
+    const viHourHalf = parseTaskInput('một tiếng rưỡi đọc sách');
+    expect(viHourHalf.title).toBe('đọc sách');
+    expect(viHourHalf.target_duration_sec).toBe(5400);
+
+    const enHour = parseTaskInput('an hour on coding');
+    expect(enHour.title).toBe('coding');
+    expect(enHour.target_duration_sec).toBe(3600);
+
+    const enFortyFive = parseTaskInput('forty-five minutes workout');
+    expect(enFortyFive.title).toBe('workout');
+    expect(enFortyFive.target_duration_sec).toBe(2700);
+
+    const viFortyFive = parseTaskInput('bốn mươi lăm phút ôn bài');
+    expect(viFortyFive.title).toBe('ôn bài');
+    expect(viFortyFive.target_duration_sec).toBe(2700);
+  });
+
+  it('does not misparse word numbers without duration units', () => {
+    const prs = parseTaskInput('review two PRs');
+    expect(prs.title).toBe('review two PRs');
+    expect(prs.target_duration_sec).toBeNull();
+    expect(prs.tokens).toHaveLength(0);
+
+    const book = parseTaskInput('read a book');
+    expect(book.title).toBe('read a book');
+    expect(book.target_duration_sec).toBeNull();
+    expect(book.tokens).toHaveLength(0);
+  });
 });

@@ -34,6 +34,43 @@ const DEADLINE_KEYWORDS = new Set([
 
 const HOUR_UNITS = new Set(['h', 'hr', 'hrs', 'hour', 'hours', 'g', 'giờ', 'tiếng']);
 
+const WORD_NUMBER_MAP: Record<string, number> = {
+  'forty-five': 45,
+  'forty five': 45,
+  thirty: 30,
+  twenty: 20,
+  fifteen: 15,
+  ten: 10,
+  five: 5,
+  three: 3,
+  two: 2,
+  one: 1,
+  an: 1,
+  a: 1,
+  'bốn mươi lăm': 45,
+  'bốn lăm': 45,
+  'ba mươi': 30,
+  'hai mươi': 20,
+  'mười lăm': 15,
+  mười: 10,
+  năm: 5,
+  ba: 3,
+  hai: 2,
+  một: 1,
+};
+
+const WORD_NUMBER_PATTERN =
+  'forty[-\\s]five|thirty|twenty|fifteen|ten|five|three|two|one|an|a|bốn\\s+mươi\\s+lăm|bốn\\s+lăm|ba\\s+mươi|hai\\s+mươi|mười\\s+lăm|mười|năm|ba|hai|một';
+
+function parseWordNumber(raw: string): number | null {
+  const normalized = raw.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (normalized in WORD_NUMBER_MAP) {
+    return WORD_NUMBER_MAP[normalized];
+  }
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 const LEADING_CONNECTOR_RE =
   /^(?:on|for|at|by|before|lúc|vào|trước|hạn)(?=$|\s)/iu;
 const TRAILING_CONNECTOR_RE =
@@ -218,48 +255,110 @@ export function parseTaskInput(
     }
   }
 
-  // 4. Extract duration (compound first, then single unit)
+  // 4. Extract duration (numeric compound -> idiomatic fractions -> numeric single -> word-number compound -> word-number single)
+  const applyDurationMatch = (match: RegExpExecArray, totalSec: number) => {
+    if (totalSec <= 0) return;
+    targetDurationSec = totalSec;
+    tokens.push({
+      type: 'duration',
+      raw: match[0],
+      value: totalSec,
+    });
+    working =
+      working.slice(0, match.index) +
+      ' ' +
+      working.slice(match.index + match[0].length);
+  };
+
   const compoundDurationRe =
     /(?<![\p{L}\p{N}_])(\d+(?:[.,]\d+)?)\s*(?:hours?|hrs?|hr|h|giờ|tiếng|g)\s*(\d+(?:[.,]\d+)?)\s*(?:minutes?|mins?|min|m|phút|ph|p)(?![\p{L}\p{N}_])/iu;
+  const singleDurationRe =
+    /(?<![\p{L}\p{N}_])(\d+(?:[.,]\d+)?)\s*(hours?|hrs?|hr|h|giờ|tiếng|g|minutes?|mins?|min|m|phút|ph|p)(?![\p{L}\p{N}_])/iu;
+  const wordCompoundDurationRe = new RegExp(
+    `(?<![\\p{L}\\p{N}_])(${WORD_NUMBER_PATTERN})\\s*(?:hours?|hrs?|hr|giờ|tiếng)\\s*(${WORD_NUMBER_PATTERN})\\s*(?:minutes?|mins?|min|phút)(?![\\p{L}\\p{N}_])`,
+    'iu',
+  );
+  const wordSingleDurationRe = new RegExp(
+    `(?<![\\p{L}\\p{N}_])(${WORD_NUMBER_PATTERN})\\s*(hours?|hrs?|hr|giờ|tiếng|minutes?|mins?|min|phút)(?![\\p{L}\\p{N}_])`,
+    'iu',
+  );
+
+  const halfAnHourRe = /(?<![\p{L}\p{N}_])half\s+an\s+hour(?![\p{L}\p{N}_])/iu;
+  const hourAndAHalfRe =
+    /(?<![\p{L}\p{N}_])(?:an|one)\s+hour\s+and\s+a\s+half(?![\p{L}\p{N}_])/iu;
+  const nuaTiengRe =
+    /(?<![\p{L}\p{N}_])nửa\s+(?:tiếng|giờ)(?![\p{L}\p{N}_])/iu;
+  const tiengRuoiRe =
+    /(?<![\p{L}\p{N}_])(một|hai|ba|\d+)\s+(?:tiếng|giờ)\s+rưỡi(?![\p{L}\p{N}_])/iu;
 
   const compoundMatch = compoundDurationRe.exec(working);
   if (compoundMatch) {
     const hours = Number(compoundMatch[1].replace(',', '.'));
     const minutes = Number(compoundMatch[2].replace(',', '.'));
-    const totalSec = Math.round(hours * 3600 + minutes * 60);
-    if (totalSec > 0) {
-      targetDurationSec = totalSec;
-      tokens.push({
-        type: 'duration',
-        raw: compoundMatch[0],
-        value: totalSec,
-      });
-      working =
-        working.slice(0, compoundMatch.index) +
-        ' ' +
-        working.slice(compoundMatch.index + compoundMatch[0].length);
-    }
+    applyDurationMatch(compoundMatch, Math.round(hours * 3600 + minutes * 60));
   } else {
-    const singleDurationRe =
-      /(?<![\p{L}\p{N}_])(\d+(?:[.,]\d+)?)\s*(hours?|hrs?|hr|h|giờ|tiếng|g|minutes?|mins?|min|m|phút|ph|p)(?![\p{L}\p{N}_])/iu;
-    const singleMatch = singleDurationRe.exec(working);
-    if (singleMatch) {
-      const amount = Number(singleMatch[1].replace(',', '.'));
-      const unit = singleMatch[2].toLowerCase();
-      const totalSec = HOUR_UNITS.has(unit)
-        ? Math.round(amount * 3600)
-        : Math.round(amount * 60);
-      if (totalSec > 0) {
-        targetDurationSec = totalSec;
-        tokens.push({
-          type: 'duration',
-          raw: singleMatch[0],
-          value: totalSec,
-        });
-        working =
-          working.slice(0, singleMatch.index) +
-          ' ' +
-          working.slice(singleMatch.index + singleMatch[0].length);
+    let matchedIdiom = false;
+
+    const hourAndAHalfMatch = hourAndAHalfRe.exec(working);
+    if (hourAndAHalfMatch) {
+      applyDurationMatch(hourAndAHalfMatch, 5400);
+      matchedIdiom = true;
+    } else {
+      const halfAnHourMatch = halfAnHourRe.exec(working);
+      if (halfAnHourMatch) {
+        applyDurationMatch(halfAnHourMatch, 1800);
+        matchedIdiom = true;
+      } else {
+        const tiengRuoiMatch = tiengRuoiRe.exec(working);
+        if (tiengRuoiMatch) {
+          const baseHours = parseWordNumber(tiengRuoiMatch[1]);
+          if (baseHours !== null && baseHours > 0) {
+            applyDurationMatch(tiengRuoiMatch, Math.round((baseHours + 0.5) * 3600));
+            matchedIdiom = true;
+          }
+        } else {
+          const nuaTiengMatch = nuaTiengRe.exec(working);
+          if (nuaTiengMatch) {
+            applyDurationMatch(nuaTiengMatch, 1800);
+            matchedIdiom = true;
+          }
+        }
+      }
+    }
+
+    if (!matchedIdiom) {
+      const singleMatch = singleDurationRe.exec(working);
+      if (singleMatch) {
+        const amount = Number(singleMatch[1].replace(',', '.'));
+        const unit = singleMatch[2].toLowerCase();
+        const totalSec = HOUR_UNITS.has(unit)
+          ? Math.round(amount * 3600)
+          : Math.round(amount * 60);
+        applyDurationMatch(singleMatch, totalSec);
+      } else {
+        const wordCompoundMatch = wordCompoundDurationRe.exec(working);
+        if (wordCompoundMatch) {
+          const hours = parseWordNumber(wordCompoundMatch[1]);
+          const minutes = parseWordNumber(wordCompoundMatch[2]);
+          if (hours !== null && minutes !== null) {
+            applyDurationMatch(
+              wordCompoundMatch,
+              Math.round(hours * 3600 + minutes * 60),
+            );
+          }
+        } else {
+          const wordSingleMatch = wordSingleDurationRe.exec(working);
+          if (wordSingleMatch) {
+            const amount = parseWordNumber(wordSingleMatch[1]);
+            const unit = wordSingleMatch[2].toLowerCase();
+            if (amount !== null) {
+              const totalSec = HOUR_UNITS.has(unit)
+                ? Math.round(amount * 3600)
+                : Math.round(amount * 60);
+              applyDurationMatch(wordSingleMatch, totalSec);
+            }
+          }
+        }
       }
     }
   }
