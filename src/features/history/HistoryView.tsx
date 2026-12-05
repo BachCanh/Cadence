@@ -163,7 +163,7 @@ export function HistoryView({
   };
 
   return (
-    <div>
+    <div className="history-view">
       <div className="mb-6">
         <div className="text-[10px] font-bold tracking-widest text-[var(--faint)] uppercase">
           Your Activity

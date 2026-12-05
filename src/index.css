@@ -101,3 +101,89 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Mobile PWA ergonomics. Desktop keeps its existing component geometry. */
+@media (max-width: 1023px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea, select { font-size: 16px !important; }
+  button, a, select { touch-action: manipulation; }
+  .mobile-header > div { min-height: 56px; height: auto; }
+  .mobile-header button { min-width: 44px; min-height: 44px; }
+  .mobile-header .relative.w-9 { display: none; }
+  .mobile-nav button { min-height: 48px; }
+  .today-heading { gap: 10px; margin-bottom: 12px; }
+  .today-heading h1 { font-size: 24px; line-height: 1.15; margin: 0 0 4px; }
+  .today-heading p { font-size: 12px; }
+  .today-search > div, .today-search select { min-height: 44px; }
+  .today-search input { min-width: 0; }
+  .today-search button { min-width: 44px; min-height: 44px; display: grid; place-items: center; }
+  .quick-add { margin-bottom: 8px; padding-inline: 8px; }
+  .quick-add > div:first-child { min-height: 52px; gap: 3px; }
+  .quick-add > div:first-child > svg { display: none; }
+  .quick-add button { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+  .quick-add .voice-button { min-width: 48px; min-height: 48px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); align-content: center; gap: 1px; }
+  .quick-add .voice-button svg { width: 20px; height: 20px; }
+  .quick-add .voice-button::after { content: 'Nói'; font-size: 10px; font-weight: 600; line-height: 1; }
+  .quick-add .voice-button[aria-pressed="true"] { background: var(--rose); border-color: var(--rose); color: white; animation: none; }
+  .quick-add .voice-button:disabled { opacity: .65; }
+  .voice-status { padding: 7px 4px 9px; font-size: 13px; line-height: 1.4; color: var(--text); }
+  .voice-status-idle { display: none; }
+  .quick-presets { display: none; }
+  .quick-add.presets-open .quick-presets { display: flex; }
+  .quick-add > div:nth-child(2) { gap: 4px; }
+  .today-toolbar { margin-bottom: 0; }
+  .today-toolbar button { min-width: 44px; min-height: 44px; }
+  .task-card { gap: 2px; padding: 8px 0; }
+  .task-main { gap: 2px; align-items: flex-start; }
+  .task-card .drag-handle, .task-card .task-check { width: 48px; height: 48px; margin: 0; display: grid; place-items: center; }
+  .task-card .drag-handle { flex-shrink: 0; }
+  .task-card .task-check { border: 0; background: transparent; position: relative; }
+  .task-card .task-check::before { content: ''; width: 24px; height: 24px; border: 2px solid; border-color: inherit; border-radius: 50%; position: absolute; }
+  .task-card .task-check svg { position: relative; color: var(--green); }
+  .task-card .task-title { font-size: 14px; line-height: 1.35; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+  .task-main > button:last-child { padding-block: 8px; min-height: 44px; }
+  .task-actions { padding-left: 0; }
+  .task-actions button { width: 48px; height: 48px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+  .task-actions button[aria-label="Pause timer"] { border-color: var(--indigo); color: var(--indigo); }
+  .task-actions button[aria-pressed="true"] { border-color: var(--indigo); color: var(--indigo); }
+  .task-actions button svg, .task-card .drag-handle svg { width: 20px; height: 20px; }
+  .task-actions > div:last-child { gap: 6px; }
+  .task-drawer { height: min(94dvh, calc(100dvh - env(safe-area-inset-top))); }
+  .task-drawer button { min-height: 44px; min-width: 44px; }
+  .task-drawer input:not([type="checkbox"]), .task-drawer select { min-height: 44px; }
+  .task-drawer [aria-label="Toggle task complete"] { position: relative; border: 0; background: transparent; }
+  .task-drawer [aria-label="Toggle task complete"]::before { content: ''; position: absolute; width: 20px; height: 20px; border: 1px solid var(--faint); border-radius: 50%; }
+  .task-drawer [aria-label="Toggle task complete"] svg { position: relative; color: var(--green); }
+  .task-drawer [role="switch"], .settings-view [role="switch"] { position: relative; width: 44px; height: 44px; min-height: 44px; min-width: 44px; padding: 0; border: 0; background: transparent; }
+  .task-drawer [role="switch"]::before, .settings-view [role="switch"]::before { content: ''; position: absolute; left: 6px; top: 13px; width: 32px; height: 18px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
+  .task-drawer [role="switch"][aria-checked="true"]::before { background: var(--rose); border-color: var(--rose); }
+  .settings-view [role="switch"][aria-checked="true"]::before { background: var(--indigo); border-color: var(--indigo); }
+  .task-drawer [role="switch"] > span, .settings-view [role="switch"] > span { position: absolute; left: 8px; top: 15px; }
+
+  .focus-overlay { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .focus-overlay button { min-height: 44px; min-width: 44px; }
+  .focus-overlay h1 { overflow-wrap: anywhere; }
+  .stretch-modal { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+  .stretch-panel { max-height: 100%; overflow-y: auto; }
+  .stretch-panel button { min-height: 44px; min-width: 44px; white-space: normal; }
+  .active-timers-shell { gap: 4px; padding: 4px; overflow: visible; }
+  .timer-summary { min-height: 44px; display: flex; flex: 1; align-items: center; gap: 8px; padding: 0 8px; text-align: left; font-size: 12px; font-weight: 600; }
+  .timer-summary span:last-child { margin-left: auto; }
+  .timer-list { display: none; }
+  .timer-list-expanded { display: flex; flex-direction: column; align-items: stretch; position: absolute; bottom: calc(100% + 6px); left: 0; right: 0; max-height: min(48dvh, 320px); overflow-y: auto; padding: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 8px 24px #0003; }
+  .timer-list-expanded > div { min-width: 0; width: 100%; }
+  .timer-list-expanded > div > span:nth-child(2) { flex: 1; min-width: 0; max-width: none; }
+  .timer-list-expanded button, .active-timers-shell > button:last-child { min-width: 44px; min-height: 44px; }
+  .active-timers-shell > button:last-child { margin-left: 0; }
+  .history-view section:first-of-type { padding-inline: 8px; }
+  .history-view .grid-cols-7 { gap: 2px; }
+  .history-view button, .analytics-view button, .settings-view button { min-height: 44px; min-width: 44px; }
+  .settings-view input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .settings-view select { min-height: 44px; }
+  .toast-stack > div { pointer-events: none; }
+  .toast-stack button { pointer-events: auto; min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; }
+  button:not(:disabled):active { filter: brightness(.88); }
+}
+
+@media (min-width: 1024px) {
+  .voice-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+}

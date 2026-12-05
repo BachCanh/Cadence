@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import { sessionElapsedSec } from '@/utils/sessionElapsed';
-import { Activity, Check, Focus, Pause, SkipForward } from 'lucide-react';
+import { Activity, Check, ChevronDown, ChevronUp, Focus, Pause, SkipForward } from 'lucide-react';
 import { formatClock, formatMinutesSeconds, cn } from '@/lib/utils';
 import type {
   PomoRuntimeState,
@@ -38,6 +39,10 @@ export function ActiveTimersBar({
   onCompletePomodoroBreak,
   onOpenStretchEarly,
 }: ActiveTimersBarProps) {
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (pomoBreakStates.length > 0) setExpanded(true);
+  }, [pomoBreakStates.length]);
   const stretchIntervalMin = settings?.stretch_interval_min ?? 60;
   const stretchIntervalSec = stretchIntervalMin * 60;
 
@@ -75,9 +80,14 @@ export function ActiveTimersBar({
   }
 
   return (
-    <div className="fixed z-30 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]">
-      <div className="flex items-center gap-2.5 p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md shadow-lg overflow-x-auto">
-        <div className="flex items-center gap-2.5 flex-1 min-w-0 overflow-x-auto">
+    <div className="active-timers fixed z-30 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]">
+      <div className="active-timers-shell flex items-center gap-2.5 p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md shadow-lg overflow-x-auto">
+        <button type="button" className="timer-summary lg:hidden" aria-expanded={expanded} aria-controls="active-timer-list" onClick={() => setExpanded(value => !value)}>
+          <Activity size={16} />
+          <span>{activeSessions.length} đang chạy{pomoBreakStates.length > 0 ? ` · ${pomoBreakStates.length} đang nghỉ` : ''}</span>
+          {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
+        </button>
+        <div id="active-timer-list" className={cn('timer-list flex items-center gap-2.5 flex-1 min-w-0 overflow-x-auto', expanded && 'timer-list-expanded')}>
           {activeSessions.map((session) => {
             const task = tasksById.get(session.task_id);
             const activeSec = sessionElapsedSec(session, nowMs);

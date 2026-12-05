@@ -346,7 +346,7 @@ export function SettingsView({
   };
 
   return (
-    <div className="space-y-2">
+    <div className="settings-view space-y-2">
       <div className="mb-6">
         <div className="text-[10px] font-bold tracking-widest text-[var(--faint)] uppercase">
           Preferences

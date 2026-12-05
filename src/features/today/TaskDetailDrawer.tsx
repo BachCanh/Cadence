@@ -212,7 +212,7 @@ export function TaskDetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Chi tiết Task"
-        className="fixed z-50 right-0 bottom-0 lg:top-0 w-full lg:w-[380px] h-[90dvh] lg:h-dvh bg-[var(--canvas)] border-t lg:border-t-0 lg:border-l border-[var(--border)] rounded-t-2xl lg:rounded-none shadow-2xl flex flex-col"
+        className="task-drawer fixed z-50 right-0 bottom-0 lg:top-0 w-full lg:w-[380px] h-[90dvh] lg:h-dvh bg-[var(--canvas)] border-t lg:border-t-0 lg:border-l border-[var(--border)] rounded-t-2xl lg:rounded-none shadow-2xl flex flex-col"
       >
         <div className="lg:hidden flex justify-center pt-2 pb-0.5 shrink-0">
           <span className="w-9 h-1 rounded-full bg-[var(--border)]" />
@@ -288,6 +288,10 @@ export function TaskDetailDrawer({
                   className="flex-1 bg-transparent border-0 outline-none text-sm font-semibold text-[var(--text)]"
                 />
               </div>
+
+              {titleDraft.length > 35 && (
+                <p aria-hidden="true" className="lg:hidden text-sm text-[var(--muted-text)] break-words">{titleDraft}</p>
+              )}
 
               {/* Notes */}
               <div>

@@ -1,0 +1,34 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const browser = await chromium.launch();
+const dir='_audit_e2e/mobile-touch'; fs.mkdirSync(dir,{recursive:true});
+for (const size of [{width:390,height:844},{width:375,height:667},{width:320,height:568}]) {
+ const context=await browser.newContext({viewport:size,isMobile:true,hasTouch:true,timezoneId:'Asia/Ho_Chi_Minh'});
+ await context.addInitScript(() => { class FakeSpeech { constructor(){ window.fakeSpeech=this; } start(){} stop(){ this.onend?.(); } } window.SpeechRecognition=FakeSpeech; window.webkitSpeechRecognition=FakeSpeech; });
+ const page=await context.newPage();
+ try {
+  await page.goto('http://127.0.0.1:4173'); const mic=page.getByRole('button',{name:'Voice input'});await mic.waitFor();
+  await mic.tap(); await page.waitForTimeout(200);assert.equal(await mic.getAttribute('aria-pressed'),'true');assert.match(await page.locator('#voice-status').innerText(),/Đang bật micro/);
+  await page.screenshot({path:`${dir}/${size.width}-listening.png`});
+  await page.evaluate(()=>{window.fakeSpeech.onresult({results:[{0:{transcript:'Kiểm tra giọng nói'},isFinal:true}]});window.fakeSpeech.onend()});await page.waitForTimeout(150);
+  assert.equal(await mic.getAttribute('aria-pressed'),'false');assert.match(await page.locator('#voice-status').innerText(),/Đã dừng nghe/);assert.equal(await page.getByRole('textbox',{name:'Add a task'}).inputValue(),'Kiểm tra giọng nói');
+  await mic.tap(); await page.waitForTimeout(100); await page.evaluate(()=>window.fakeSpeech.onerror());await page.waitForTimeout(150);assert.match(await page.locator('#voice-status').innerText(),/kiểm tra quyền micro/i);await page.screenshot({path:`${dir}/${size.width}-mic-error.png`});
+  const input=page.getByRole('textbox',{name:'Add a task'});await input.fill('Chạm kiểm tra thật 30 minutes');await input.press('Enter');const card=page.locator('article').filter({hasText:'Chạm kiểm tra thật'});await card.waitFor();
+  const timer=card.getByRole('button',{name:'Start timer'});await timer.scrollIntoViewIfNeeded();await timer.tap();await card.getByRole('button',{name:'Pause timer'}).waitFor();
+  const pause=card.getByRole('button',{name:'Pause timer'});await pause.tap();await timer.waitFor();
+  for (const label of ['Kéo để sắp xếp','Hoàn thành task','Chuyển chế độ Stopwatch / Pomodoro','Start timer','Mở Focus Mode']) { const loc=card.getByRole('button',{name:label,exact:true}), r=await loc.boundingBox();assert.ok(r.width>=48&&r.height>=48,`${label}: ${r.width}x${r.height}`); assert.ok(r.x>=0&&r.x+r.width<=size.width, `${label} out of viewport: ${JSON.stringify(r)}`); }
+  await card.getByRole('button',{name:'Chuyển chế độ Stopwatch / Pomodoro'}).tap();assert.equal(await card.getByRole('button',{name:'Chuyển chế độ Stopwatch / Pomodoro'}).getAttribute('title'),'Pomodoro mode');assert.equal(await card.getByRole('button',{name:'Chuyển chế độ Stopwatch / Pomodoro'}).getAttribute('aria-pressed'),'true');
+  await card.getByRole('button',{name:'Mở Focus Mode'}).tap();await page.getByRole('dialog',{name:'Focus Mode'}).waitFor();await page.getByRole('button',{name:'Exit focus mode'}).tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await context.setOffline(true);await page.waitForTimeout(200);assert.equal(await mic.isDisabled(),true);assert.match(await page.locator('#voice-status').innerText(),/kết nối mạng/);console.log('PASS',size.width,'touch targets, start/pause/mode/focus, mic start/result/end/error/offline');
+ } finally {await context.close()}
+}
+const unsupported = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+await unsupported.addInitScript(() => { Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true}); Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true}); });
+const unsupportedPage=await unsupported.newPage(); await unsupportedPage.goto('http://127.0.0.1:4173');
+await unsupportedPage.getByRole('button',{name:'Voice input'}).waitFor();
+assert.equal(await unsupportedPage.getByRole('button',{name:'Voice input'}).isDisabled(),true);
+assert.match(await unsupportedPage.locator('#voice-status').innerText(),/không hỗ trợ Voice/);
+await unsupported.close(); console.log('PASS unsupported speech browser explains unavailability');
+await browser.close();

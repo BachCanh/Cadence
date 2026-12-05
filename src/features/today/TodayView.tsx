@@ -203,21 +203,21 @@ export function TodayView({
   };
 
   return (
-    <div>
+    <div className="today-view">
       {/* Page Heading */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+      <div className="today-heading flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
-          <div className="text-[10px] font-bold tracking-widest text-[var(--faint)]">
+          <div className="hidden lg:block text-[10px] font-bold tracking-widest text-[var(--faint)]">
             YOUR DAY · {eyebrowDate}
           </div>
           <h1 className="text-3xl font-bold tracking-tight mt-1.5 mb-2">
             Today<span className="text-[var(--indigo)]">.</span>
           </h1>
           <p className="text-xs text-[var(--muted-text)] flex items-center gap-2 tabnums">
-            <span>
+            <span className="hidden lg:inline">
               {completedCount}/{totalCount} xong
             </span>
-            <span>·</span>
+            <span className="hidden lg:inline">·</span>
             <span>
               <strong className="text-[var(--indigo)] font-semibold">
                 {formatDurationShort(totalActualSec)}
@@ -232,7 +232,7 @@ export function TodayView({
         </div>
 
         {/* Search + Priority filter */}
-        <div className="flex items-center gap-2 w-full sm:w-auto">
+        <div className="today-search flex items-center gap-2 w-full sm:w-auto">
           <div className="h-9 sm:h-8 flex-1 sm:flex-none flex items-center gap-1.5 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs focus-within:border-[var(--indigo)]/60 transition-colors">
             <Search size={13} className="text-[var(--faint)] shrink-0" />
             <input
@@ -291,7 +291,7 @@ export function TodayView({
       />
 
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+      <div className="today-toolbar flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-bold tracking-wider text-[var(--muted-text)] uppercase">
             Tasks

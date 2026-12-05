@@ -2,13 +2,14 @@ import {
   AlarmClock,
   ArrowRight,
   Clock3,
+  ChevronDown,
   Flag,
   Mic,
   Plus,
   Tag as TagIcon,
   X,
 } from 'lucide-react';
-import { useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { db } from '@/db/dexie';
 import { updateUserSettings } from '@/db/repositories/settingsRepo';
 import { createTask } from '@/db/repositories/taskRepo';
@@ -45,6 +46,10 @@ export function SmartQuickAdd({
   onTaskCreated,
 }: SmartQuickAddProps) {
   const [input, setInput] = useState('');
+  const [presetsOpen, setPresetsOpen] = useState(false);
+  const [voiceAttempted, setVoiceAttempted] = useState(false);
+  const [voiceEnded, setVoiceEnded] = useState(false);
+  const wasListeningRef = useRef(false);
   const internalRef = useRef<HTMLInputElement>(null);
   const inputRef = externalRef ?? internalRef;
 
@@ -56,6 +61,11 @@ export function SmartQuickAdd({
         setInput(text);
       },
     });
+
+  useEffect(() => {
+    if (wasListeningRef.current && !isListening) setVoiceEnded(true);
+    wasListeningRef.current = isListening;
+  }, [isListening]);
 
   const parsed = useMemo(() => parseTaskInput(input, tags), [input, tags]);
 
@@ -103,13 +113,14 @@ export function SmartQuickAdd({
   };
 
   return (
-    <section className="mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition-colors focus-within:border-[var(--indigo)]/60">
+    <section className={cn("quick-add mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition-colors focus-within:border-[var(--indigo)]/60", presetsOpen && "presets-open")}>
       <div className="min-h-[50px] flex items-center gap-2">
         <Plus size={18} className="text-[var(--indigo)] shrink-0" />
         <input
           ref={inputRef}
           type="text"
           aria-label="Add a task"
+          onFocus={() => setPresetsOpen(true)}
           value={input}
           onChange={(e) => {
             setInput(e.target.value);
@@ -129,6 +140,9 @@ export function SmartQuickAdd({
           className="flex-1 min-w-0 bg-transparent border-0 outline-none text-sm text-[var(--text)] placeholder:text-[var(--faint)]"
         />
 
+        <button type="button" className="lg:hidden text-[var(--muted-text)]" aria-label="Tùy chọn thời lượng" aria-expanded={presetsOpen} onClick={() => setPresetsOpen(value => !value)}>
+          <ChevronDown size={16} />
+        </button>
         <button
           type="button"
           onClick={handleToggleVoiceLang}
@@ -141,14 +155,20 @@ export function SmartQuickAdd({
         <button
           type="button"
           disabled={disabledReason !== null}
-          onClick={toggleListening}
+          onClick={() => {
+            setVoiceAttempted(true);
+            setVoiceEnded(false);
+            toggleListening();
+          }}
           aria-label="Voice input"
+          aria-pressed={isListening}
+          aria-describedby="voice-status"
           title={
             disabledReason ??
             (isListening ? 'Dừng thu âm' : `Nhập giọng nói (${voiceLang})`)
           }
           className={cn(
-            'w-7 h-7 rounded-md grid place-items-center shrink-0 transition-colors',
+            'voice-button w-7 h-7 rounded-md grid place-items-center shrink-0 transition-colors',
             disabledReason !== null
               ? 'text-[var(--faint)] opacity-45 cursor-not-allowed'
               : isListening
@@ -168,6 +188,16 @@ export function SmartQuickAdd({
         >
           <ArrowRight size={15} />
         </button>
+      </div>
+
+      <div id="voice-status" role="status" aria-live="polite" className={cn('voice-status', !isListening && !voiceAttempted && !disabledReason && 'voice-status-idle')}>
+        {disabledReason ?? (isListening
+          ? 'Đang bật micro, hãy nói. Chạm lần nữa để dừng.'
+          : voiceEnded
+            ? 'Đã dừng nghe. Nếu chưa nhận được lời nói, hãy kiểm tra quyền micro và thử lại.'
+            : voiceAttempted
+              ? 'Chưa bật được micro. Kiểm tra quyền micro rồi thử lại.'
+              : 'Chạm micro để nhập bằng giọng nói.')}
       </div>
 
       {hasVisibleChips && (
@@ -259,7 +289,7 @@ export function SmartQuickAdd({
         </div>
       )}
 
-      <div className="border-t border-[var(--border)] py-1.5 flex items-center gap-1.5 overflow-x-auto">
+      <div className="quick-presets border-t border-[var(--border)] py-1.5 flex items-center gap-1.5 overflow-x-auto">
         <span className="text-[9px] font-bold tracking-wider text-[var(--faint)] mr-1 uppercase shrink-0">
           Quick Set
         </span>

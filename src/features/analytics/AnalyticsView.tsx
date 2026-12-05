@@ -109,7 +109,7 @@ function AnalyticsViewContent({
       : 0;
 
   return (
-    <div>
+    <div className="analytics-view">
       {/* Header + Period Controls */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
@@ -274,6 +274,17 @@ function AnalyticsViewContent({
               </ComposedChart>
             </ResponsiveContainer>
           </div>
+          <details className="lg:hidden mt-2 text-xs text-[var(--muted-text)]">
+            <summary className="min-h-[44px] flex items-center cursor-pointer">Xem số liệu theo ngày</summary>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left tabnums">
+                <thead><tr><th>Ngày</th><th>Thực tế (h)</th><th>Thêm giờ (h)</th><th>Mục tiêu (h)</th></tr></thead>
+                <tbody>{plannedVsActualChartData.map((day, index) => (
+                  <tr key={index}><td>{day.day}</td><td>{day.actualHours}</td><td>{day.overtimeHours}</td><td>{day.plannedHours}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          </details>
         </section>
 
         {/* 2. Time by Tag */}
@@ -373,6 +384,16 @@ function AnalyticsViewContent({
               ))}
             </div>
           </div>
+          <details className="lg:hidden mt-3 text-xs text-[var(--muted-text)]">
+            <summary className="min-h-[44px] flex items-center cursor-pointer">Xem thời gian theo ngày</summary>
+            <ul className="max-h-48 overflow-y-auto space-y-2 py-2">
+              {analytics.heatmap.map((cell) => (
+                <li key={cell.date} className="flex justify-between gap-3 tabnums">
+                  <span>{cell.date}</span><span>{Math.round(cell.totalSec / 60)} phút</span>
+                </li>
+              ))}
+            </ul>
+          </details>
           <div className="mt-3 flex items-center justify-end gap-1 text-[10px] text-[var(--faint)]">
             <span className="mr-1">Ít</span>
             {([0, 1, 2, 3, 4] as const).map((lvl) => (

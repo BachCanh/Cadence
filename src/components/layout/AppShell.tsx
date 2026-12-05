@@ -302,7 +302,7 @@ export function AppShell({
       {/* Main Content Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header (< 1024px) */}
-        <header className="lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/95 backdrop-blur-md">
+        <header className="mobile-header lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/95 backdrop-blur-md">
           <div className="h-14 px-3.5 flex items-center gap-2.5">
           <div className="w-7 h-7 rounded-lg bg-[var(--indigo)] text-white grid place-items-center shrink-0">
             <Activity size={15} />
@@ -394,7 +394,7 @@ export function AppShell({
       </div>
 
       {/* Mobile Bottom Navigation (< 1024px) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-20 min-h-16 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--canvas)]/95 backdrop-blur-md grid grid-cols-4 items-center px-2">
+      <nav className="mobile-nav lg:hidden fixed bottom-0 left-0 right-0 z-20 min-h-16 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--canvas)]/95 backdrop-blur-md grid grid-cols-4 items-center px-2">
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isSelected = activeTab === id;
           return (

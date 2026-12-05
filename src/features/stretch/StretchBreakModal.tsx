@@ -118,9 +118,9 @@ export function StretchBreakModal({
       role="dialog"
       aria-modal="true"
       aria-label="Nhắc nhở giãn cơ"
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs grid place-items-center p-4"
+      className="stretch-modal fixed inset-0 z-50 bg-black/55 backdrop-blur-xs grid place-items-center p-4"
     >
-      <div className="relative w-full max-w-[380px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-2xl">
+      <div className="stretch-panel relative w-full max-w-[380px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-2xl">
         {viewState === 'prompting' && (
           <button
             type="button"

@@ -91,21 +91,21 @@ function TaskCardContent({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group relative flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 px-2 sm:px-2.5 py-3 border-b border-[var(--border)] transition-colors hover:bg-[var(--surface)]/60',
+        'task-card group relative flex flex-col lg:flex-row lg:items-center gap-2 sm:gap-2.5 px-2 sm:px-2.5 py-3 border-b border-[var(--border)] transition-colors hover:bg-[var(--surface)]/60',
         isCompleted && 'opacity-75',
         isSelected && 'bg-[var(--surface)] ring-1 ring-inset ring-[var(--indigo)]/50',
         isDragging && 'z-20 bg-[var(--surface)] shadow-lg opacity-90',
       )}
     >
       {/* Top/Left Group: Drag Handle + Checkbox + Title & Metadata */}
-      <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 flex-1 min-w-0">
+      <div className="task-main flex items-start lg:items-center gap-2 lg:gap-2.5 flex-1 min-w-0">
         {/* Dedicated Drag Handle */}
         <button
           type="button"
           aria-label="Kéo để sắp xếp"
           {...attributes}
           {...listeners}
-          className="touch-none cursor-grab active:cursor-grabbing text-[var(--faint)] opacity-60 sm:opacity-30 sm:group-hover:opacity-80 p-0.5 mt-0.5 sm:mt-0 shrink-0"
+          className="drag-handle touch-none cursor-grab active:cursor-grabbing text-[var(--faint)] opacity-60 sm:opacity-30 sm:group-hover:opacity-80 p-0.5 mt-0.5 sm:mt-0 shrink-0"
         >
           <GripVertical size={14} />
         </button>
@@ -119,7 +119,7 @@ function TaskCardContent({
             onToggleComplete(task);
           }}
           className={cn(
-            'w-[18px] h-[18px] mt-0.5 sm:mt-0 rounded-full border grid place-items-center shrink-0 transition-colors',
+            'task-check w-[18px] h-[18px] mt-0.5 sm:mt-0 rounded-full border grid place-items-center shrink-0 transition-colors',
             isCompleted
               ? 'bg-[var(--green)] border-[var(--green)] text-white'
               : PRIORITY_BORDER[task.priority],
@@ -136,7 +136,7 @@ function TaskCardContent({
         >
           <div
             className={cn(
-              'text-[13px] font-medium leading-snug line-clamp-2 sm:line-clamp-none sm:truncate',
+              'task-title text-[13px] font-medium leading-snug line-clamp-2 lg:line-clamp-none lg:truncate',
               isCompleted && 'line-through text-[var(--muted-text)]',
             )}
           >
@@ -205,7 +205,7 @@ function TaskCardContent({
       </div>
 
       {/* Bottom/Right Group: Timer Readout + Controls */}
-      <div className="flex items-center justify-between sm:justify-end gap-2 pl-7 sm:pl-0 shrink-0">
+      <div className="task-actions flex items-center justify-between lg:justify-end gap-2 pl-7 lg:pl-0 shrink-0">
         {/* Timer readout */}
         <div className="flex flex-row sm:flex-col items-baseline sm:items-end gap-1.5 sm:gap-0 min-w-[68px] sm:min-w-[82px] shrink-0">
           <span
@@ -235,6 +235,7 @@ function TaskCardContent({
           <button
             type="button"
             aria-label="Chuyển chế độ Stopwatch / Pomodoro"
+            aria-pressed={preferredMode === 'pomodoro'}
             title={
               preferredMode === 'pomodoro' ? 'Pomodoro mode' : 'Stopwatch mode'
             }
