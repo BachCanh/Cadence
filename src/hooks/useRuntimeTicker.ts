@@ -44,11 +44,10 @@ export function useRuntimeTicker(
   const [toasts, setToasts] = useState<AppToast[]>([]);
   const tickingRef = useRef(false);
   const generationRef = useRef(0);
+  const toastTimeouts = useRef(new Set<number>());
+  useEffect(() => () => { toastTimeouts.current.forEach(id => window.clearTimeout(id)); toastTimeouts.current.clear(); }, []);
   const lastPeriodicAlertAtRef = useRef<Date>(new Date());
-  const notifiedScheduledRef = useRef<{ date: string; ids: Set<string> }>({
-    date: logicalDate,
-    ids: new Set(),
-  });
+
 
   const soundEnabled = settings?.sound_enabled ?? true;
 
@@ -61,9 +60,11 @@ export function useRuntimeTicker(
       const id = crypto.randomUUID();
       setToasts((prev) => [...prev, { ...toast, id }]);
       if (autoDismissMs > 0) {
-        window.setTimeout(() => {
+        const timeout = window.setTimeout(() => {
+          toastTimeouts.current.delete(timeout);
           setToasts((prev) => prev.filter((t) => t.id !== id));
         }, autoDismissMs);
+        toastTimeouts.current.add(timeout);
       }
     },
     [],
@@ -84,7 +85,6 @@ export function useRuntimeTicker(
 
   const runTick = useCallback(async () => {
     const now = Date.now();
-    setNowMs(now);
 
     if (!ready || tickingRef.current) return;
     tickingRef.current = true;
@@ -93,16 +93,17 @@ export function useRuntimeTicker(
 
     try {
       const nowDate = new Date(now);
-      if (notifiedScheduledRef.current.date !== logicalDate) {
-        notifiedScheduledRef.current = { date: logicalDate, ids: new Set() };
-      }
 
-      const [activeSessions, pomoStates] = await Promise.all([
-        db.time_sessions.where('user_id').equals(userId).toArray(),
+
+      const [activeSessions, pomoStates, stretchState] = await Promise.all([
+        db.time_sessions.where('user_id').equals(userId).filter(s => s.deleted_at === null && s.ended_at === null).toArray(),
         db.pomo_runtime_state.where('user_id').equals(userId).toArray(),
+        db.stretch_runtime_state.get(userId),
       ]);
 
       if (stale()) return;
+      const needsSeconds = activeSessions.length > 0 || pomoStates.length > 0 || stretchState?.status === 'resting';
+      setNowMs(previous => needsSeconds || Math.floor(previous / 60000) !== Math.floor(now / 60000) ? now : previous);
       const taskIds = new Set<string>();
       for (const s of activeSessions) {
         if (s.deleted_at === null && s.ended_at === null) {
@@ -181,14 +182,13 @@ export function useRuntimeTicker(
       const scheduledDue = await evaluateScheduledTimeAlerts({
         userId,
         logicalDate,
-        notifiedTaskIds: notifiedScheduledRef.current.ids,
+        notifiedTaskIds: new Set(),
         now: nowDate,
         database: db,
       });
 
       if (stale()) return;
       for (const item of scheduledDue) {
-        notifiedScheduledRef.current.ids.add(item.task.id);
         if (soundEnabled) playTaskCompleteChime();
         const title = item.is_deadline
           ? `Sắp/đến hạn Deadline (${item.scheduled_time})`

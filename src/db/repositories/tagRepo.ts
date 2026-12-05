@@ -1,6 +1,7 @@
 import type { Tag } from '../../types/models';
 import { type CadenceDB, db } from '../dexie';
 import { enqueueOutbox } from './outbox';
+import { assertTag } from '../../engines/backupValidation';
 
 export interface CreateTagInput {
   id?: string;
@@ -34,6 +35,7 @@ export async function createTag(
     updated_at: nowIso,
     deleted_at: null,
   };
+  assertTag(tag);
 
   await database.transaction(
     'rw',
@@ -74,6 +76,7 @@ export async function updateTag(
         name: patch.name !== undefined ? patch.name.trim() : existing.name,
         updated_at: nowIso,
       };
+      assertTag(updated);
 
       await database.tags.put(updated);
       await enqueueOutbox(database, {

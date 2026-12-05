@@ -34,3 +34,8 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Browser test outputs
+playwright-report/
+test-results/
+blob-report/

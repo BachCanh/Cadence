@@ -11,6 +11,8 @@ export interface ParsedToken {
   type: ParsedTokenType;
   raw: string;
   value: string | number;
+  start: number;
+  end: number;
 }
 
 export interface ParsedTaskInput {
@@ -142,7 +144,7 @@ export function parseTaskInput(
   // 1. Extract priority (!high / !cao, !medium / !trung, !low / !thấp)
   const priorityRe =
     /(?<![\p{L}\p{N}_])!(high|cao|medium|trung|low|thấp)(?![\p{L}\p{N}_])/giu;
-  working = working.replace(priorityRe, (match, level: string) => {
+  working = working.replace(priorityRe, (match, level: string, offset: number) => {
     const lower = level.toLowerCase();
     if (lower === 'high' || lower === 'cao') {
       priority = 'high';
@@ -151,13 +153,13 @@ export function parseTaskInput(
     } else if (lower === 'low' || lower === 'thấp') {
       priority = 'low';
     }
-    tokens.push({ type: 'priority', raw: match, value: priority });
-    return ' ';
+    tokens.push({ type: 'priority', raw: match, value: priority, start: offset, end: offset + match.length });
+    return ' '.repeat(match.length);
   });
 
   // 2. Extract #tags
   const tagRe = /(?<![\p{L}\p{N}_])#([\p{L}\p{N}_-]+)/gu;
-  working = working.replace(tagRe, (match, tagName: string) => {
+  working = working.replace(tagRe, (match, tagName: string, offset: number) => {
     const lower = tagName.toLowerCase();
     if (!matchedTagNames.some((n) => n.toLowerCase() === lower)) {
       const existing = tagLookup.get(lower);
@@ -165,13 +167,9 @@ export function parseTaskInput(
       if (existing && !tagIds.includes(existing.id)) {
         tagIds.push(existing.id);
       }
-      tokens.push({
-        type: 'tag',
-        raw: match,
-        value: existing ? existing.name : tagName,
-      });
     }
-    return ' ';
+    tokens.push({ type: 'tag', raw: match, value: tagName, start: offset, end: offset + match.length });
+    return ' '.repeat(match.length);
   });
 
   // 3. Extract scheduled time & deadline (before duration so "lúc 20h" or "20h30" isn't confused with duration)
@@ -245,10 +243,11 @@ export function parseTaskInput(
           type: parsed.deadline ? 'deadline' : 'time',
           raw: match[0],
           value: parsed.time,
+          start: match.index, end: match.index + match[0].length,
         });
         working =
           working.slice(0, match.index) +
-          ' ' +
+          ' '.repeat(match[0].length) +
           working.slice(match.index + match[0].length);
         break;
       }
@@ -263,10 +262,11 @@ export function parseTaskInput(
       type: 'duration',
       raw: match[0],
       value: totalSec,
+      start: match.index, end: match.index + match[0].length,
     });
     working =
       working.slice(0, match.index) +
-      ' ' +
+      ' '.repeat(match[0].length) +
       working.slice(match.index + match[0].length);
   };
 
@@ -377,4 +377,17 @@ export function parseTaskInput(
     tag_ids: tagIds,
     tokens,
   };
+}
+
+/** Remove every matching token from the displayed source, then parse afresh. */
+export function removePreviewToken(input: string, type: ParsedTokenType, tagName?: string): string {
+  let current = input;
+  while (true) {
+    const tokens = parseTaskInput(current).tokens.filter(token =>
+      (type === 'time' || type === 'deadline' ? token.type === 'time' || token.type === 'deadline' : token.type === type) &&
+      (type !== 'tag' || String(token.value).toLowerCase() === tagName?.toLowerCase()));
+    if (!tokens.length) break;
+    for (const token of tokens.sort((a, b) => b.start - a.start)) current = current.slice(0, token.start) + ' ' + current.slice(token.end);
+  }
+  return stripEdgeConnectors(current);
 }

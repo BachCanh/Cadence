@@ -14,7 +14,7 @@ import {
 } from '@dnd-kit/sortable';
 import { format, parseISO } from 'date-fns';
 import { Search, X } from 'lucide-react';
-import { useMemo, useState, type RefObject } from 'react';
+import { useCallback, useMemo, useState, type RefObject } from 'react';
 import { db } from '@/db/dexie';
 import { updateTask, updateTaskSortOrder } from '@/db/repositories/taskRepo';
 import { pauseTimer, startTimer } from '@/engines/timerEngine';
@@ -139,7 +139,7 @@ export function TodayView({
   const parsedDate = parseISO(logicalDate);
   const eyebrowDate = format(parsedDate, 'EEEE, MMMM d').toUpperCase();
 
-  const handleToggleComplete = async (task: Task) => {
+  const handleToggleComplete = useCallback(async (task: Task) => {
     const isDone = task.status === 'completed';
     if (!isDone) {
       if (activeSessionByTaskId.has(task.id)) {
@@ -153,18 +153,19 @@ export function TodayView({
     } else {
       await updateTask(task.id, { status: 'todo', completed_at: null }, db);
     }
-  };
+ }, [activeSessionByTaskId]);
 
-  const handleToggleTimer = async (task: Task) => {
+  const handleToggleTimer = useCallback(async (task: Task) => {
     if (activeSessionByTaskId.has(task.id)) {
       await pauseTimer({ taskId: task.id, now: new Date(), database: db });
     } else {
       const mode = taskModes[task.id] ?? 'stopwatch';
       await startTimer({ taskId: task.id, mode, now: new Date(), database: db });
     }
-  };
+ }, [activeSessionByTaskId, taskModes]);
 
-  const handleToggleMode = (taskId: string) => {
+  const handleToggleMode = useCallback((task: Task) => {
+    const taskId = task.id;
     setTaskModes((prev) => {
       const current = prev[taskId] ?? 'stopwatch';
       return {
@@ -172,7 +173,11 @@ export function TodayView({
         [taskId]: current === 'stopwatch' ? 'pomodoro' : 'stopwatch',
       };
     });
-  };
+ }, []);
+
+  const openDetail = useCallback((task: Task) => onOpenDetail(task.id), [onOpenDetail]);
+  const openFocus = useCallback((task: Task) => onOpenFocus(task.id), [onOpenFocus]);
+  const sortableTaskIds = useMemo(() => filteredTasks.map(task => task.id), [filteredTasks]);
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
@@ -332,7 +337,7 @@ export function TodayView({
         onDragEnd={(e) => void handleDragEnd(e)}
       >
         <SortableContext
-          items={filteredTasks.map((t) => t.id)}
+          items={sortableTaskIds}
           strategy={verticalListSortingStrategy}
         >
           <div className="border-t border-[var(--border)]">
@@ -350,11 +355,11 @@ export function TodayView({
                   isRunning={Boolean(active)}
                   isSelected={focusedTaskId === task.id}
                   preferredMode={mode}
-                  onOpenDetail={() => onOpenDetail(task.id)}
-                  onToggleComplete={() => void handleToggleComplete(task)}
-                  onToggleTimer={() => void handleToggleTimer(task)}
-                  onToggleMode={() => handleToggleMode(task.id)}
-                  onOpenFocus={() => onOpenFocus(task.id)}
+                  onOpenDetail={openDetail}
+                  onToggleComplete={handleToggleComplete}
+                  onToggleTimer={handleToggleTimer}
+                  onToggleMode={handleToggleMode}
+                  onOpenFocus={openFocus}
                 />
               );
             })}

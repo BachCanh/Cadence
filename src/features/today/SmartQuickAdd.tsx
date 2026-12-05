@@ -12,7 +12,7 @@ import { useMemo, useRef, useState, type RefObject } from 'react';
 import { db } from '@/db/dexie';
 import { updateUserSettings } from '@/db/repositories/settingsRepo';
 import { createTask } from '@/db/repositories/taskRepo';
-import { parseTaskInput, type ParsedTokenType } from '@/engines/smartParser';
+import { parseTaskInput, removePreviewToken } from '@/engines/smartParser';
 import { useVoiceInput } from '@/hooks/useVoiceInput';
 import { cn, formatDurationShort } from '@/lib/utils';
 import type { Tag, VoiceLang } from '@/types/models';
@@ -45,10 +45,6 @@ export function SmartQuickAdd({
   onTaskCreated,
 }: SmartQuickAddProps) {
   const [input, setInput] = useState('');
-  const [dismissedTypes, setDismissedTypes] = useState<Set<ParsedTokenType>>(
-    new Set(),
-  );
-  const [dismissedTags, setDismissedTags] = useState<Set<string>>(new Set());
   const internalRef = useRef<HTMLInputElement>(null);
   const inputRef = externalRef ?? internalRef;
 
@@ -63,30 +59,12 @@ export function SmartQuickAdd({
 
   const parsed = useMemo(() => parseTaskInput(input, tags), [input, tags]);
 
-  const effectiveDuration = dismissedTypes.has('duration')
-    ? null
-    : parsed.target_duration_sec;
-  const effectiveTime =
-    dismissedTypes.has('time') && dismissedTypes.has('deadline')
-      ? null
-      : parsed.is_deadline && dismissedTypes.has('deadline')
-        ? null
-        : !parsed.is_deadline && dismissedTypes.has('time')
-          ? null
-          : parsed.scheduled_time;
-  const effectiveIsDeadline = effectiveTime !== null ? parsed.is_deadline : false;
-  const effectivePriority = dismissedTypes.has('priority')
-    ? 'none'
-    : parsed.priority;
-  const effectiveTagIds = parsed.tag_ids.filter(
-    (_, idx) => !dismissedTags.has(parsed.matched_tag_names[idx] ?? ''),
-  );
-
-  const hasVisibleChips =
-    effectiveDuration !== null ||
-    effectiveTime !== null ||
-    effectivePriority !== 'none' ||
-    parsed.matched_tag_names.some((name) => !dismissedTags.has(name));
+  const effectiveDuration = parsed.target_duration_sec;
+  const effectiveTime = parsed.scheduled_time;
+  const effectiveIsDeadline = parsed.is_deadline;
+  const effectivePriority = parsed.priority;
+  const effectiveTagIds = parsed.tag_ids;
+  const hasVisibleChips = parsed.tokens.length > 0;
 
   const handleSubmit = async () => {
     if (isListening) {
@@ -111,8 +89,6 @@ export function SmartQuickAdd({
     );
 
     setInput('');
-    setDismissedTypes(new Set());
-    setDismissedTags(new Set());
     onTaskCreated?.();
   };
 
@@ -122,12 +98,7 @@ export function SmartQuickAdd({
   };
 
   const appendPreset = (presetText: string) => {
-    setDismissedTypes((prev) => {
-      const next = new Set(prev);
-      next.delete('duration');
-      return next;
-    });
-    setInput((prev) => (prev.trim() ? `${prev.trim()} ${presetText}` : presetText));
+    setInput((prev) => `${removePreviewToken(prev, 'duration')} ${presetText}`.trim());
     inputRef.current?.focus();
   };
 
@@ -142,10 +113,7 @@ export function SmartQuickAdd({
           value={input}
           onChange={(e) => {
             setInput(e.target.value);
-            if (!e.target.value.trim()) {
-              setDismissedTypes(new Set());
-              setDismissedTags(new Set());
-            }
+
           }}
           onKeyDown={(e) => {
             if (
@@ -216,7 +184,7 @@ export function SmartQuickAdd({
                 type="button"
                 aria-label="Remove duration"
                 onClick={() =>
-                  setDismissedTypes((prev) => new Set(prev).add('duration'))
+                  setInput(prev => removePreviewToken(prev, 'duration'))
                 }
                 className="hover:opacity-75"
               >
@@ -242,11 +210,7 @@ export function SmartQuickAdd({
                 type="button"
                 aria-label="Remove scheduled time"
                 onClick={() =>
-                  setDismissedTypes((prev) => {
-                    const next = new Set(prev);
-                    next.add(effectiveIsDeadline ? 'deadline' : 'time');
-                    return next;
-                  })
+                  setInput(prev => removePreviewToken(prev, 'time'))
                 }
                 className="hover:opacity-75"
               >
@@ -263,7 +227,7 @@ export function SmartQuickAdd({
                 type="button"
                 aria-label="Remove priority"
                 onClick={() =>
-                  setDismissedTypes((prev) => new Set(prev).add('priority'))
+                  setInput(prev => removePreviewToken(prev, 'priority'))
                 }
                 className="hover:opacity-75"
               >
@@ -273,7 +237,6 @@ export function SmartQuickAdd({
           )}
 
           {parsed.matched_tag_names
-            .filter((name) => !dismissedTags.has(name))
             .map((name) => (
               <span
                 key={name}
@@ -285,7 +248,7 @@ export function SmartQuickAdd({
                   type="button"
                   aria-label={`Remove tag ${name}`}
                   onClick={() =>
-                    setDismissedTags((prev) => new Set(prev).add(name))
+                    setInput(prev => removePreviewToken(prev, 'tag', name))
                   }
                   className="hover:text-[var(--text)]"
                 >

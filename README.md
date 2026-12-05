@@ -89,6 +89,8 @@ VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 
 Run [`supabase/migrations/0001_initial_schema.sql`](supabase/migrations/0001_initial_schema.sql) in your Supabase **SQL Editor** to create the 6 tables, partial unique index for recurring tasks, Row Level Security (`auth.uid() = user_id`), and `supabase_realtime` publication.
 
+Then apply migrations 0002 and 0003 in order. For an existing database, follow [the Dashboard upgrade guide](docs/SUPABASE_UPGRADE.md), including the read-only legacy preflight and constraint validation scripts; do not rerun 0001.
+
 In Supabase **Authentication → URL Configuration**, add your local and production origins (e.g. `http://localhost:5173`, `https://your-app.vercel.app`) to **Redirect URLs**.
 
 ### 4. Run Locally
@@ -106,8 +108,11 @@ npm run dev
 | `npm run dev` | Start Vite development server |
 | `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`) |
 | `npm test` | Run Vitest unit test suite (engines, Dexie layer, sync & guest merge) |
+| `npm run test:e2e` | Build production, run Playwright regressions, and stop the owned preview automatically |
 | `npm run build` | Build production bundle + generate PWA service worker & manifest |
 | `npm run preview` | Preview production build locally |
+
+Install Chromium once with `npx playwright install chromium`. See [e2e/README.md](e2e/README.md) for focused runs and ignored output paths.
 
 ---
 
@@ -139,6 +144,8 @@ npm run dev
 ```text
 ├── public/                     # Favicon & PWA icons (192x192, 512x512)
 ├── supabase/migrations/        # PostgreSQL schema, RLS policies & Realtime setup
+├── supabase/manual/            # Dashboard legacy preflight & constraint validation
+├── e2e/                        # Playwright runner, scenarios and diagnostics tools
 ├── src/
 │   ├── components/             # AppShell, ActiveTimersBar, ToastStack, UI primitives
 │   ├── contexts/               # AuthSyncContext (OAuth PKCE, outbox worker, Realtime)

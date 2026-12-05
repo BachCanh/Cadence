@@ -1,4 +1,6 @@
 import type { CadenceBackupPayload } from './backupEngine';
+import type { Tag, TimeSession, UserSettings } from '../types/models';
+import { SETTINGS_NUMBER_LIMITS } from '../utils/validation';
 
 type Check = (value: unknown, path: string) => void;
 const fail = (path: string): never => { throw new Error(`Invalid backup field: ${path}`); };
@@ -22,6 +24,7 @@ const date: Check = (v, p) => {
     !Number.isFinite(Date.parse(v)) || new Date(v).toISOString().slice(0, 10) !== v) fail(p);
 };
 const time: Check = (v, p) => { if (typeof v !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) fail(p); };
+const color: Check = (v, p) => { if (typeof v !== 'string' || !/^#[\da-f]{6}$/i.test(v)) fail(p); };
 const object = (fields: Record<string, Check>): Check => (v, p) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) fail(p);
   const row = v as Record<string, unknown>;
@@ -40,15 +43,31 @@ const planning = {
 };
 const settings = object({
   user_id: nonempty, theme: oneOf('system', 'light', 'dark'), day_cutoff_minutes: int(0, 1439),
-  pomo_work_min: int(1), pomo_short_break_min: int(1), pomo_long_break_min: int(1), pomo_cycles_before_long: int(1),
-  alert_enabled: bool, alert_interval_min: int(1), sound_enabled: bool, streak_threshold_pct: int(0, 100),
-  voice_lang: oneOf('vi-VN', 'en-US'), stretch_enabled: bool, stretch_interval_min: int(1),
-  stretch_duration_min: int(1, 10), stretch_idle_reset_min: int(1), stretch_snooze_min: int(1),
+  ...Object.fromEntries(Object.entries(SETTINGS_NUMBER_LIMITS).map(([key, [min, max]]) => [key, int(min, max)])),
+  alert_enabled: bool, sound_enabled: bool,
+  voice_lang: oneOf('vi-VN', 'en-US'), stretch_enabled: bool,
   stretch_checklist: array(object({ id: nonempty, text: nonempty, sort_order: num })), updated_at: timestamp,
 });
+const sessionShape = object({
+  ...common, task_id: uuid, logical_date: date, started_at: timestamp, ended_at: nullable(timestamp),
+  duration_sec: int(), mode: oneOf('stopwatch', 'pomodoro'),
+  pomo_state: nullable(object({ cycle: int(1), work_target_sec: int(1) })), is_manual: bool,
+});
+const tagShape = object({ ...common, name: nonempty, color, is_default: bool });
+export function assertTag(value: unknown): asserts value is Tag { tagShape(value, 'tag'); }
+export function assertUserSettings(value: unknown): asserts value is UserSettings { settings(value, 'settings'); }
+export function assertTimeSession(value: unknown): asserts value is TimeSession {
+  sessionShape(value, 'time_session');
+  const row = value as TimeSession;
+  if (row.mode === 'stopwatch' && row.pomo_state !== null) fail('time_session.pomo_state');
+  if (row.ended_at === null) {
+    if (row.duration_sec !== 0 || row.is_manual) fail('time_session.ended_at');
+  } else if (Date.parse(row.ended_at) < Date.parse(row.started_at) ||
+    row.duration_sec > Math.floor((Date.parse(row.ended_at) - Date.parse(row.started_at)) / 1000)) fail('time_session.duration_sec');
+}
 const schema = object({
   schema_version: oneOf(1), exported_at: timestamp, settings: nullable(settings),
-  tags: array(object({ ...common, name: nonempty, color: nonempty, is_default: bool })),
+  tags: array(assertTag),
   recurring_rules: array(object({
     ...common, ...planning, subtask_templates: array(object({ title: nonempty })),
     frequency: oneOf('daily', 'weekly', 'monthly'), days_of_week: nullable(array(int(1, 7))),
@@ -61,11 +80,7 @@ const schema = object({
     is_overtime: bool, sort_order: num, recurring_rule_id: nullable(uuid), carried_from_task_id: nullable(uuid),
     carry_over_count: int(), previous_logged_sec: int(),
   })),
-  time_sessions: array(object({
-    ...common, task_id: uuid, logical_date: date, started_at: timestamp, ended_at: nullable(timestamp),
-    duration_sec: int(), mode: oneOf('stopwatch', 'pomodoro'),
-    pomo_state: nullable(object({ cycle: int(1), work_target_sec: int(1) })), is_manual: bool,
-  })),
+  time_sessions: array(assertTimeSession),
   stretch_logs: array(object({
     ...common, logical_date: date, triggered_at: timestamp,
     action: oneOf('completed', 'quick_done', 'snoozed'), break_duration_sec: int(),

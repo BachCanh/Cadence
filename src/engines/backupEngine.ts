@@ -36,7 +36,8 @@ function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) {
     return '';
   }
-  const str = String(value);
+  const raw = String(value);
+  const str = typeof value === 'string' && /^[\s\u0000-\u001f]*[=+@-]/u.test(raw) ? `'${raw}` : raw;
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }

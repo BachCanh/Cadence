@@ -2,6 +2,8 @@ import type { TimeSession, TimerMode } from '../../types/models';
 import { splitSessionAcrossCutoffs } from '../../utils/logicalDate';
 import { type CadenceDB, db } from '../dexie';
 import { enqueueOutbox } from './outbox';
+import { assertTimeSession } from '../../engines/backupValidation';
+import { isValidSessionRange } from '../../utils/validation';
 
 export interface AddManualSessionInput {
   taskId: string;
@@ -77,8 +79,10 @@ export async function addManualSession(
 ): Promise<TimeSession[]> {
   return database.transaction(
     'rw',
-    [database.user_settings, database.time_sessions, database.sync_outbox],
+    [database.tasks, database.user_settings, database.time_sessions, database.sync_outbox],
     async () => {
+      const task = await database.tasks.get(input.taskId);
+      if (!task || task.user_id !== userId || task.deleted_at !== null || !isValidSessionRange(input.startedAt, input.endedAt)) return [];
       const settings = await database.user_settings.get(userId);
       const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
@@ -108,6 +112,7 @@ export async function addManualSession(
         deleted_at: null,
       }));
 
+      created.forEach(assertTimeSession);
       await database.time_sessions.bulkAdd(created);
       for (const session of created) {
         await enqueueOutbox(database, {
@@ -136,7 +141,7 @@ export async function updateManualSession(
 ): Promise<TimeSession[]> {
   return database.transaction(
     'rw',
-    [database.user_settings, database.time_sessions, database.sync_outbox],
+    [database.tasks, database.user_settings, database.time_sessions, database.sync_outbox],
     async () => {
       const existing = await database.time_sessions.get(sessionId);
       if (!existing || existing.deleted_at !== null) {
@@ -148,7 +153,8 @@ export async function updateManualSession(
 
       const nextStart = patch.startedAt ?? existing.started_at;
       const nextEnd = patch.endedAt ?? existing.ended_at;
-      if (!nextEnd) {
+      const parent = await database.tasks.get(existing.task_id);
+      if (!nextEnd || !parent || parent.user_id !== existing.user_id || !isValidSessionRange(nextStart, nextEnd)) {
         return [];
       }
 
@@ -171,10 +177,12 @@ export async function updateManualSession(
         ended_at: first.ended_at,
         duration_sec: first.duration_sec,
         mode,
+        pomo_state: mode === 'stopwatch' ? null : existing.pomo_state,
         is_manual: true,
         updated_at: nowIso,
       };
 
+      assertTimeSession(updatedFirst);
       await database.time_sessions.put(updatedFirst);
       await enqueueOutbox(database, {
         userId: existing.user_id,

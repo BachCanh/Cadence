@@ -305,6 +305,7 @@ export function FocusModeOverlay({
             <>
               <Button
                 variant="primary"
+                disabled={breakRemainingSec > 0}
                 onClick={() => void onCompletePomodoroBreak(task.id)}
               >
                 <Check size={15} />

@@ -70,8 +70,22 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('recharts') || id.includes('d3-') || id.includes('victory-vendor')) return 'charts';
+          if (id.includes('dexie')) return 'dexie';
+          if (id.includes('@supabase/')) return 'supabase';
+          if (id.includes('@dnd-kit/')) return 'dnd';
+          if (id.includes('lucide-react')) return 'icons';
+        },
+      },
+    },
+  },
   test: {
     environment: 'node',
-    exclude: ['**/node_modules/**', '**/dist/**', '**/v0/**', '**/.{idea,git,cache,output,temp}/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/v0/**', '**/e2e/**', '**/.{idea,git,cache,output,temp}/**'],
   },
 });

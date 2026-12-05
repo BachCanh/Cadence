@@ -44,7 +44,7 @@
   --color-success: var(--green);
   --color-warning: var(--amber);
   --color-danger: var(--rose);
-  --font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter Variable', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 @layer base {

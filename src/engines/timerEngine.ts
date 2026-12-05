@@ -502,7 +502,8 @@ export async function evaluateTimerTick(
           0,
           Math.floor((nowMs - Date.parse(pomoState.phase_started_at)) / 1000),
         );
-        if (breakElapsed >= pomoState.phase_target_sec) {
+        if (breakElapsed >= pomoState.phase_target_sec && !pomoState.break_notified_at) {
+          await database.pomo_runtime_state.update(taskId, { break_notified_at: nowIso });
           return {
             event: 'pomo_break_completed',
             task,
@@ -533,15 +534,19 @@ export async function skipPomodoroBreak(
 export async function completePomodoroBreak(
   taskId: string,
   database: CadenceDB = db,
+  now: Date | string = new Date(),
 ): Promise<PomodoroBreakResolution> {
-  const existing = await database.pomo_runtime_state.get(taskId);
-  const wasBreak =
-    existing !== undefined &&
-    (existing.phase === 'short_break' || existing.phase === 'long_break');
+  return database.transaction('rw', database.pomo_runtime_state, async () => {
+    const existing = await database.pomo_runtime_state.get(taskId);
+    const wasBreak =
+      existing !== undefined &&
+      (existing.phase === 'short_break' || existing.phase === 'long_break') &&
+      toDate(now).getTime() >= Date.parse(existing.phase_started_at) + existing.phase_target_sec * 1000;
 
-  if (existing) {
-    await database.pomo_runtime_state.delete(taskId);
-  }
+    if (wasBreak) {
+      await database.pomo_runtime_state.delete(taskId);
+    }
 
-  return { shouldResetStretch: wasBreak };
+    return { shouldResetStretch: wasBreak };
+  });
 }

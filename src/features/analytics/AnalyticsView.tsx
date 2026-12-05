@@ -1,7 +1,7 @@
 import { addDays, addMonths, addWeeks, format, parseISO } from 'date-fns';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -45,7 +45,7 @@ const TAG_FALLBACK_COLORS = [
   '#EC4899',
 ];
 
-export function AnalyticsView({
+function AnalyticsViewContent({
   userId,
   logicalDate,
   nowMs,
@@ -76,15 +76,7 @@ export function AnalyticsView({
     setAnchorDate(format(next, 'yyyy-MM-dd'));
   };
 
-  if (!analytics) {
-    return (
-      <div className="py-12 text-center text-xs text-[var(--muted-text)]">
-        Đang tính toán thống kê...
-      </div>
-    );
-  }
-
-  const plannedVsActualChartData = analytics.plannedVsActual.daily.map((d) => {
+  const plannedVsActualChartData = useMemo(() => analytics?.plannedVsActual.daily.map((d) => {
     const withinTargetSec = Math.max(0, d.actualSec - d.overtimeSec);
     return {
       day: format(parseISO(d.date), period === 'month' ? 'dd' : 'EEE'),
@@ -92,12 +84,20 @@ export function AnalyticsView({
       overtimeHours: Number((d.overtimeSec / 3600).toFixed(2)),
       plannedHours: Number((d.plannedSec / 3600).toFixed(2)),
     };
-  });
+  }) ?? [], [analytics, period]);
 
-  const hoursChartData = analytics.peakFocusHours.map((h) => ({
+  const hoursChartData = useMemo(() => analytics?.peakFocusHours.map((h) => ({
     hour: `${String(h.hour).padStart(2, '0')}h`,
     minutes: Math.round(h.totalSec / 60),
-  }));
+  })) ?? [], [analytics]);
+
+  if (!analytics) {
+    return (
+      <div className="py-12 text-center text-xs text-[var(--muted-text)]">
+        Đang tính toán thống kê...
+      </div>
+    );
+  }
 
   const targetPct =
     analytics.plannedVsActual.plannedSec > 0
@@ -510,3 +510,5 @@ export function AnalyticsView({
     </div>
   );
 }
+
+export const AnalyticsView = memo(AnalyticsViewContent);

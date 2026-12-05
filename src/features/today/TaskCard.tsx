@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
@@ -24,11 +25,11 @@ export interface TaskCardProps {
   isRunning: boolean;
   isSelected?: boolean;
   preferredMode: TimerMode;
-  onOpenDetail: () => void;
-  onToggleComplete: () => void;
-  onToggleTimer: () => void;
-  onToggleMode: () => void;
-  onOpenFocus: () => void;
+  onOpenDetail: (task: Task) => void;
+  onToggleComplete: (task: Task) => void;
+  onToggleTimer: (task: Task) => void;
+  onToggleMode: (task: Task) => void;
+  onOpenFocus: (task: Task) => void;
 }
 
 const PRIORITY_BORDER: Record<Task['priority'], string> = {
@@ -38,7 +39,7 @@ const PRIORITY_BORDER: Record<Task['priority'], string> = {
   none: 'border-[var(--faint)]',
 };
 
-export function TaskCard({
+function TaskCardContent({
   task,
   tagsById,
   elapsedSec,
@@ -115,7 +116,7 @@ export function TaskCard({
           aria-label={isCompleted ? 'Đánh dấu chưa xong' : 'Hoàn thành task'}
           onClick={(e) => {
             e.stopPropagation();
-            onToggleComplete();
+            onToggleComplete(task);
           }}
           className={cn(
             'w-[18px] h-[18px] mt-0.5 sm:mt-0 rounded-full border grid place-items-center shrink-0 transition-colors',
@@ -130,7 +131,7 @@ export function TaskCard({
         {/* Main clickable title + metadata */}
         <button
           type="button"
-          onClick={onOpenDetail}
+          onClick={() => onOpenDetail(task)}
           className="flex-1 min-w-0 text-left flex flex-col gap-1"
         >
           <div
@@ -239,7 +240,7 @@ export function TaskCard({
             }
             onClick={(e) => {
               e.stopPropagation();
-              onToggleMode();
+              onToggleMode(task);
             }}
             className={cn(
               'w-8 h-8 sm:w-7 sm:h-7 rounded-md grid place-items-center shrink-0 transition-colors',
@@ -261,7 +262,7 @@ export function TaskCard({
             aria-label={isRunning ? 'Pause timer' : 'Start timer'}
             onClick={(e) => {
               e.stopPropagation();
-              onToggleTimer();
+              onToggleTimer(task);
             }}
             className={cn(
               'w-8 h-8 sm:w-7 sm:h-7 rounded-md border grid place-items-center shrink-0 transition-colors',
@@ -283,7 +284,7 @@ export function TaskCard({
             aria-label="Mở Focus Mode"
             onClick={(e) => {
               e.stopPropagation();
-              onOpenFocus();
+              onOpenFocus(task);
             }}
             className="w-8 h-8 sm:w-7 sm:h-7 rounded-md grid place-items-center text-[var(--faint)] hover:text-[var(--indigo)] hover:bg-[var(--surface-2)] shrink-0"
           >
@@ -307,3 +308,5 @@ export function TaskCard({
     </article>
   );
 }
+
+export const TaskCard = memo(TaskCardContent);

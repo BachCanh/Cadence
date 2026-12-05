@@ -1,3 +1,4 @@
+import { getStretchRuntimeState } from './stretchEngine';
 import { addDays, addMinutes } from 'date-fns';
 import { type CadenceDB, db } from '../db/dexie';
 import { listTasksByDate } from '../db/repositories/taskRepo';
@@ -132,44 +133,52 @@ export async function evaluateScheduledTimeAlerts(
 ): Promise<ScheduledTimeAlertItem[]> {
   const database = input.database ?? db;
   const nowMs = toDate(input.now).getTime();
-  const notified =
-    input.notifiedTaskIds instanceof Set
-      ? input.notifiedTaskIds
-      : new Set(input.notifiedTaskIds);
+  return database.transaction('rw', [database.tasks, database.user_settings, database.stretch_runtime_state], async () => {
+    const notified =
+      input.notifiedTaskIds instanceof Set
+        ? input.notifiedTaskIds
+        : new Set(input.notifiedTaskIds);
 
-  const settings = await database.user_settings.get(input.userId);
-  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
+    const settings = await database.user_settings.get(input.userId);
+    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  const dayTasks = await listTasksByDate(
-    input.userId,
-    input.logicalDate,
-    database,
-  );
-
-  const due: ScheduledTimeAlertItem[] = [];
-  for (const task of dayTasks) {
-    if (
-      task.status === 'completed' ||
-      task.status === 'carried_over' ||
-      task.scheduled_time === null ||
-      notified.has(task.id)
-    ) {
-      continue;
-    }
-
-    const dueMs = getScheduledTimestampMs(
+    const dayTasks = await listTasksByDate(
+      input.userId,
       input.logicalDate,
-      task.scheduled_time,
-      cutoffMinutes,
+      database,
     );
-    if (nowMs >= dueMs) {
-      due.push({
-        task,
-        scheduled_time: task.scheduled_time,
-        is_deadline: task.is_deadline,
-      });
-    }
-  }
 
-  return due;
+    const due: ScheduledTimeAlertItem[] = [];
+    for (const task of dayTasks) {
+      if (
+        task.status === 'completed' ||
+        task.status === 'carried_over' ||
+        task.scheduled_time === null ||
+        notified.has(task.id)
+      ) {
+        continue;
+      }
+
+      const dueMs = getScheduledTimestampMs(
+        input.logicalDate,
+        task.scheduled_time,
+        cutoffMinutes,
+      );
+      if (nowMs >= dueMs) {
+        const state = await getStretchRuntimeState(database, new Date(nowMs).toISOString(), input.userId);
+        const receipt = `${input.logicalDate}/${task.id}/${task.scheduled_time}`;
+        if (state.scheduled_alert_receipts?.includes(receipt)) continue;
+        await database.stretch_runtime_state.put({ ...state,
+          scheduled_alert_receipts: [...(state.scheduled_alert_receipts ?? []).filter(key => key.startsWith(`${input.logicalDate}/`)), receipt],
+        });
+        due.push({
+          task,
+          scheduled_time: task.scheduled_time,
+          is_deadline: task.is_deadline,
+        });
+      }
+    }
+
+    return due;
+  });
 }

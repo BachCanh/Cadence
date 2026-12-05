@@ -37,6 +37,7 @@ export function createInitialStretchRuntimeState(
     break_started_at: null,
     break_target_sec: null,
     paused_task_ids: [],
+    scheduled_alert_receipts: [],
     updated_at: nowIso,
   };
 }
@@ -48,6 +49,12 @@ export async function getStretchRuntimeState(
 ): Promise<StretchRuntimeState> {
   const existing = await database.stretch_runtime_state.get(userId);
   return existing ?? createInitialStretchRuntimeState(nowIso, userId);
+}
+
+async function saveStretchState(database: CadenceDB, next: StretchRuntimeState): Promise<void> {
+  const previous = await database.stretch_runtime_state.get(next.id);
+  const content = (row: StretchRuntimeState) => JSON.stringify(Object.entries(row).filter(([key]) => key !== 'updated_at').sort(([a], [b]) => a.localeCompare(b)));
+  if (!previous || content(previous) !== content(next)) await database.stretch_runtime_state.put(next);
 }
 
 /**
@@ -64,134 +71,137 @@ export async function evaluateStretchTick(
   const nowMs = nowDate.getTime();
   const nowIso = nowDate.toISOString();
 
-  const settings = await database.user_settings.get(userId);
-  const stretchEnabled = settings?.stretch_enabled ?? true;
-  const intervalSec = (settings?.stretch_interval_min ?? 60) * 60;
-  const idleResetSec = (settings?.stretch_idle_reset_min ?? 5) * 60;
-  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
+  return database.transaction('rw', database.tables, async () => {
 
-  let state = await getStretchRuntimeState(database, nowIso, userId);
+    const settings = await database.user_settings.get(userId);
+    const stretchEnabled = settings?.stretch_enabled ?? true;
+    const intervalSec = (settings?.stretch_interval_min ?? 60) * 60;
+    const idleResetSec = (settings?.stretch_idle_reset_min ?? 5) * 60;
+    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  if (!stretchEnabled) {
-    return { event: 'none', state };
-  }
+    let state = await getStretchRuntimeState(database, nowIso, userId);
 
-  // 1. Resting countdown completion check
-  if (state.status === 'resting') {
-    if (state.break_started_at !== null && state.break_target_sec !== null) {
-      const elapsedBreakSec = Math.max(
-        0,
-        Math.floor((nowMs - Date.parse(state.break_started_at)) / 1000),
-      );
-      if (elapsedBreakSec >= state.break_target_sec) {
-        await createStretchLog(
-          userId,
-          {
-            logical_date: getLogicalDate(nowDate, cutoffMinutes),
-            triggered_at: state.break_started_at,
-            action: 'completed',
-            break_duration_sec: state.break_target_sec,
-          },
-          database,
-          nowIso,
+    if (!stretchEnabled) {
+      return { event: 'none', state };
+    }
+
+    // 1. Resting countdown completion check
+    if (state.status === 'resting') {
+      if (state.break_started_at !== null && state.break_target_sec !== null) {
+        const elapsedBreakSec = Math.max(
+          0,
+          Math.floor((nowMs - Date.parse(state.break_started_at)) / 1000),
         );
+        if (elapsedBreakSec >= state.break_target_sec) {
+          await createStretchLog(
+            userId,
+            {
+              logical_date: getLogicalDate(nowDate, cutoffMinutes),
+              triggered_at: state.break_started_at,
+              action: 'completed',
+              break_duration_sec: state.break_target_sec,
+            },
+            database,
+            nowIso,
+          );
 
+          state = {
+            ...state,
+            status: 'ready_to_resume',
+            accumulated_active_sec: 0,
+            last_tick_at: null,
+            idle_since: null,
+            snooze_until: null,
+            break_started_at: null,
+            break_target_sec: null,
+            updated_at: nowIso,
+          };
+          await saveStretchState(database, state);
+          return { event: 'stretch_break_completed', state };
+        }
+      }
+      return { event: 'none', state };
+    }
+
+    // 2. Waiting on user modal interaction
+    if (state.status === 'prompting' || state.status === 'ready_to_resume') {
+      return { event: 'none', state };
+    }
+
+    // 3. Union Time tracking across all active sessions
+    const activeSessions = await listActiveSessions(userId, database);
+    const hasActiveTimer = activeSessions.length > 0;
+
+    if (hasActiveTimer) {
+      const anchorMs =
+        state.last_tick_at !== null
+          ? Date.parse(state.last_tick_at)
+          : Math.min(...activeSessions.map((s) => Date.parse(s.started_at)));
+
+      const deltaSec = Math.max(0, Math.floor((nowMs - anchorMs) / 1000));
+      const nextAccumulated = state.accumulated_active_sec + deltaSec;
+
+      const shouldTrigger =
+        state.snooze_until !== null
+          ? nowMs >= Date.parse(state.snooze_until)
+          : nextAccumulated >= intervalSec;
+
+      if (shouldTrigger) {
         state = {
           ...state,
-          status: 'ready_to_resume',
-          accumulated_active_sec: 0,
-          last_tick_at: null,
+          status: 'prompting',
+          accumulated_active_sec: nextAccumulated,
+          last_tick_at: new Date(anchorMs + deltaSec * 1000).toISOString(),
           idle_since: null,
           snooze_until: null,
-          break_started_at: null,
-          break_target_sec: null,
           updated_at: nowIso,
         };
-        await database.stretch_runtime_state.put(state);
-        return { event: 'stretch_break_completed', state };
+        await saveStretchState(database, state);
+        return { event: 'stretch_prompt', state };
       }
-    }
-    return { event: 'none', state };
-  }
 
-  // 2. Waiting on user modal interaction
-  if (state.status === 'prompting' || state.status === 'ready_to_resume') {
-    return { event: 'none', state };
-  }
-
-  // 3. Union Time tracking across all active sessions
-  const activeSessions = await listActiveSessions(userId, database);
-  const hasActiveTimer = activeSessions.length > 0;
-
-  if (hasActiveTimer) {
-    const anchorMs =
-      state.last_tick_at !== null
-        ? Date.parse(state.last_tick_at)
-        : Math.min(...activeSessions.map((s) => Date.parse(s.started_at)));
-
-    const deltaSec = Math.max(0, Math.floor((nowMs - anchorMs) / 1000));
-    const nextAccumulated = state.accumulated_active_sec + deltaSec;
-
-    const shouldTrigger =
-      state.snooze_until !== null
-        ? nowMs >= Date.parse(state.snooze_until)
-        : nextAccumulated >= intervalSec;
-
-    if (shouldTrigger) {
       state = {
         ...state,
-        status: 'prompting',
+        status: 'tracking',
         accumulated_active_sec: nextAccumulated,
-        last_tick_at: nowIso,
+        last_tick_at: new Date(anchorMs + deltaSec * 1000).toISOString(),
+        idle_since: null,
+        updated_at: nowIso,
+      };
+      await saveStretchState(database, state);
+      return { event: 'none', state };
+    }
+
+    // 4. No active timers: track idle duration & reset if > stretch_idle_reset_min
+    const idleSince = state.idle_since ?? nowIso;
+    const idleElapsedSec = Math.max(
+      0,
+      Math.floor((nowMs - Date.parse(idleSince)) / 1000),
+    );
+
+    if (idleElapsedSec > idleResetSec) {
+      state = {
+        ...state,
+        status: 'idle',
+        accumulated_active_sec: 0,
+        last_tick_at: null,
         idle_since: null,
         snooze_until: null,
         updated_at: nowIso,
       };
-      await database.stretch_runtime_state.put(state);
-      return { event: 'stretch_prompt', state };
+    } else {
+      state = {
+        ...state,
+        status: 'idle',
+        last_tick_at: null,
+        idle_since: idleSince,
+        updated_at: nowIso,
+      };
     }
 
-    state = {
-      ...state,
-      status: 'tracking',
-      accumulated_active_sec: nextAccumulated,
-      last_tick_at: nowIso,
-      idle_since: null,
-      updated_at: nowIso,
-    };
-    await database.stretch_runtime_state.put(state);
+    await saveStretchState(database, state);
     return { event: 'none', state };
-  }
-
-  // 4. No active timers: track idle duration & reset if > stretch_idle_reset_min
-  const idleSince = state.idle_since ?? nowIso;
-  const idleElapsedSec = Math.max(
-    0,
-    Math.floor((nowMs - Date.parse(idleSince)) / 1000),
-  );
-
-  if (idleElapsedSec > idleResetSec) {
-    state = {
-      ...state,
-      status: 'idle',
-      accumulated_active_sec: 0,
-      last_tick_at: null,
-      idle_since: null,
-      snooze_until: null,
-      updated_at: nowIso,
-    };
-  } else {
-    state = {
-      ...state,
-      status: 'idle',
-      last_tick_at: null,
-      idle_since: idleSince,
-      updated_at: nowIso,
-    };
-  }
-
-  await database.stretch_runtime_state.put(state);
-  return { event: 'none', state };
+  });
 }
 
 /**
@@ -203,20 +213,23 @@ export async function handlePomodoroBreakCompleted(
   database: CadenceDB = db,
 ): Promise<StretchRuntimeState> {
   const nowIso = toDate(now).toISOString();
-  const state = await getStretchRuntimeState(database, nowIso, userId);
 
-  const next: StretchRuntimeState = {
-    ...state,
-    status: state.status === 'resting' ? state.status : 'idle',
-    accumulated_active_sec: 0,
-    last_tick_at: null,
-    idle_since: null,
-    snooze_until: null,
-    updated_at: nowIso,
-  };
+  return database.transaction('rw', database.tables, async () => {
+    const state = await getStretchRuntimeState(database, nowIso, userId);
 
-  await database.stretch_runtime_state.put(next);
-  return next;
+    const next: StretchRuntimeState = {
+      ...state,
+      status: state.status === 'resting' ? state.status : 'idle',
+      accumulated_active_sec: 0,
+      last_tick_at: nowIso,
+      idle_since: null,
+      snooze_until: null,
+      updated_at: nowIso,
+    };
+
+    await saveStretchState(database, next);
+    return next;
+  });
 }
 
 /**
@@ -230,40 +243,45 @@ export async function markQuickStretchDone(
   const nowDate = toDate(now);
   const nowIso = nowDate.toISOString();
 
-  const settings = await database.user_settings.get(userId);
-  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
+  return database.transaction('rw', database.tables, async () => {
 
-  await createStretchLog(
-    userId,
-    {
-      logical_date: getLogicalDate(nowDate, cutoffMinutes),
-      triggered_at: nowIso,
-      action: 'quick_done',
-      break_duration_sec: 0,
-    },
-    database,
-    nowIso,
-  );
+    const settings = await database.user_settings.get(userId);
+    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  const activeSessions = await listActiveSessions(userId, database);
-  const hasActive = activeSessions.length > 0;
+    await createStretchLog(
+      userId,
+      {
+        logical_date: getLogicalDate(nowDate, cutoffMinutes),
+        triggered_at: nowIso,
+        action: 'quick_done',
+        break_duration_sec: 0,
+      },
+      database,
+      nowIso,
+    );
 
-  const next: StretchRuntimeState = {
-    id: userId,
-    user_id: userId,
-    status: hasActive ? 'tracking' : 'idle',
-    accumulated_active_sec: 0,
-    last_tick_at: hasActive ? nowIso : null,
-    idle_since: null,
-    snooze_until: null,
-    break_started_at: null,
-    break_target_sec: null,
-    paused_task_ids: [],
-    updated_at: nowIso,
-  };
+    const activeSessions = await listActiveSessions(userId, database);
+    const hasActive = activeSessions.length > 0;
 
-  await database.stretch_runtime_state.put(next);
-  return next;
+    const previous = await getStretchRuntimeState(database, nowIso, userId);
+    const next: StretchRuntimeState = {
+      ...previous,
+      id: userId,
+      user_id: userId,
+      status: hasActive ? 'tracking' : 'idle',
+      accumulated_active_sec: 0,
+      last_tick_at: hasActive ? nowIso : null,
+      idle_since: null,
+      snooze_until: null,
+      break_started_at: null,
+      break_target_sec: null,
+      paused_task_ids: [],
+      updated_at: nowIso,
+    };
+
+    await saveStretchState(database, next);
+    return next;
+  });
 }
 
 /**
@@ -277,31 +295,37 @@ export async function startStretchBreak(
   const nowDate = toDate(now);
   const nowIso = nowDate.toISOString();
 
-  const settings = await database.user_settings.get(userId);
-  const breakTargetSec = (settings?.stretch_duration_min ?? 3) * 60;
+  return database.transaction('rw', database.tables, async () => {
 
-  const activeSessions = await listActiveSessions(userId, database);
-  const pausedTaskIds = Array.from(new Set(activeSessions.map((s) => s.task_id)));
+    const settings = await database.user_settings.get(userId);
+    const breakTargetSec = (settings?.stretch_duration_min ?? 3) * 60;
 
-  for (const taskId of pausedTaskIds) {
-    await pauseTimer({ taskId, now: nowDate, database });
-  }
+    const state = await getStretchRuntimeState(database, nowIso, userId);
+    if (state.status === 'resting' || state.status === 'ready_to_resume') return state;
 
-  const state = await getStretchRuntimeState(database, nowIso, userId);
-  const next: StretchRuntimeState = {
-    ...state,
-    status: 'resting',
-    last_tick_at: null,
-    idle_since: null,
-    snooze_until: null,
-    break_started_at: nowIso,
-    break_target_sec: breakTargetSec,
-    paused_task_ids: pausedTaskIds,
-    updated_at: nowIso,
-  };
+    const activeSessions = await listActiveSessions(userId, database);
+    const pausedTaskIds = Array.from(new Set(activeSessions.map((s) => s.task_id)));
 
-  await database.stretch_runtime_state.put(next);
-  return next;
+    for (const taskId of pausedTaskIds) {
+      await pauseTimer({ taskId, now: nowDate, database });
+    }
+
+
+    const next: StretchRuntimeState = {
+      ...state,
+      status: 'resting',
+      last_tick_at: null,
+      idle_since: null,
+      snooze_until: null,
+      break_started_at: nowIso,
+      break_target_sec: breakTargetSec,
+      paused_task_ids: pausedTaskIds,
+      updated_at: nowIso,
+    };
+
+    await saveStretchState(database, next);
+    return next;
+  });
 }
 
 /**
@@ -317,71 +341,77 @@ export async function resumeFromStretchBreak(
   const nowMs = nowDate.getTime();
   const nowIso = nowDate.toISOString();
 
-  const settings = await database.user_settings.get(userId);
-  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
+  return database.transaction('rw', database.tables, async () => {
 
-  const state = await getStretchRuntimeState(database, nowIso, userId);
-  let nextAccumulated = state.accumulated_active_sec;
+    const settings = await database.user_settings.get(userId);
+    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  if (state.status === 'resting') {
-    const actualBreakSec =
-      state.break_started_at !== null
-        ? Math.max(0, Math.floor((nowMs - Date.parse(state.break_started_at)) / 1000))
-        : 0;
+    const state = await getStretchRuntimeState(database, nowIso, userId);
+    if (state.status !== 'resting' && state.status !== 'ready_to_resume') return { state, resumedTaskIds: [] };
+    let nextAccumulated = state.accumulated_active_sec;
 
-    await createStretchLog(
-      userId,
-      {
-        logical_date: getLogicalDate(nowDate, cutoffMinutes),
-        triggered_at: state.break_started_at ?? nowIso,
-        action: 'completed',
-        break_duration_sec: actualBreakSec,
-      },
-      database,
-      nowIso,
-    );
-    nextAccumulated = 0;
-  }
+    if (state.status === 'resting') {
+      const actualBreakSec =
+        state.break_started_at !== null
+          ? Math.max(0, Math.floor((nowMs - Date.parse(state.break_started_at)) / 1000))
+          : 0;
 
-  const resumedTaskIds: string[] = [];
-  for (const taskId of state.paused_task_ids) {
-    const task = await database.tasks.get(taskId);
-    if (!task || task.user_id !== userId || task.deleted_at !== null || task.status === 'completed') {
-      continue;
+      await createStretchLog(
+        userId,
+        {
+          logical_date: getLogicalDate(nowDate, cutoffMinutes),
+          triggered_at: state.break_started_at ?? nowIso,
+          action: 'completed',
+          break_duration_sec: actualBreakSec,
+        },
+        database,
+        nowIso,
+      );
+      nextAccumulated = 0;
     }
 
-    const prevSessions = await listSessionsByTask(taskId, database);
-    const lastMode: TimerMode =
-      prevSessions.length > 0
-        ? prevSessions[prevSessions.length - 1].mode
-        : 'stopwatch';
+    const resumedTaskIds: string[] = [];
+    for (const taskId of state.paused_task_ids) {
+      const task = await database.tasks.get(taskId);
+      if (!task || task.user_id !== userId || task.deleted_at !== null || task.status === 'completed') {
+        continue;
+      }
 
-    await startTimer({
-      taskId,
-      mode: lastMode,
-      now: nowDate,
-      database,
-    });
-    resumedTaskIds.push(taskId);
-  }
+      const prevSessions = await listSessionsByTask(taskId, database);
+      const lastMode: TimerMode =
+        prevSessions.length > 0
+          ? prevSessions[prevSessions.length - 1].mode
+          : 'stopwatch';
 
-  const hasResumed = resumedTaskIds.length > 0;
-  const next: StretchRuntimeState = {
-    id: userId,
-    user_id: userId,
-    status: hasResumed ? 'tracking' : 'idle',
-    accumulated_active_sec: nextAccumulated,
-    last_tick_at: hasResumed ? nowIso : null,
-    idle_since: null,
-    snooze_until: null,
-    break_started_at: null,
-    break_target_sec: null,
-    paused_task_ids: [],
-    updated_at: nowIso,
-  };
+      await startTimer({
+        taskId,
+        mode: lastMode,
+        now: nowDate,
+        database,
+      });
+      resumedTaskIds.push(taskId);
+    }
 
-  await database.stretch_runtime_state.put(next);
-  return { state: next, resumedTaskIds };
+    const hasResumed = resumedTaskIds.length > 0;
+    const previous = await getStretchRuntimeState(database, nowIso, userId);
+    const next: StretchRuntimeState = {
+      ...previous,
+      id: userId,
+      user_id: userId,
+      status: hasResumed ? 'tracking' : 'idle',
+      accumulated_active_sec: nextAccumulated,
+      last_tick_at: hasResumed ? nowIso : null,
+      idle_since: null,
+      snooze_until: null,
+      break_started_at: null,
+      break_target_sec: null,
+      paused_task_ids: [],
+      updated_at: nowIso,
+    };
+
+    await saveStretchState(database, next);
+    return { state: next, resumedTaskIds };
+  });
 }
 
 /**
@@ -393,20 +423,23 @@ export async function closeStretchWithoutResume(
   database: CadenceDB = db,
 ): Promise<StretchRuntimeState> {
   const nowIso = toDate(now).toISOString();
-  const state = await getStretchRuntimeState(database, nowIso, userId);
 
-  const next: StretchRuntimeState = {
-    ...state,
-    status: 'idle',
-    last_tick_at: null,
-    break_started_at: null,
-    break_target_sec: null,
-    paused_task_ids: [],
-    updated_at: nowIso,
-  };
+  return database.transaction('rw', database.tables, async () => {
+    const state = await getStretchRuntimeState(database, nowIso, userId);
 
-  await database.stretch_runtime_state.put(next);
-  return next;
+    const next: StretchRuntimeState = {
+      ...state,
+      status: 'idle',
+      last_tick_at: null,
+      break_started_at: null,
+      break_target_sec: null,
+      paused_task_ids: [],
+      updated_at: nowIso,
+    };
+
+    await saveStretchState(database, next);
+    return next;
+  });
 }
 
 /**
@@ -421,34 +454,37 @@ export async function snoozeStretchBreak(
   const nowMs = nowDate.getTime();
   const nowIso = nowDate.toISOString();
 
-  const settings = await database.user_settings.get(userId);
-  const snoozeMin = settings?.stretch_snooze_min ?? 5;
-  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
+  return database.transaction('rw', database.tables, async () => {
 
-  await createStretchLog(
-    userId,
-    {
-      logical_date: getLogicalDate(nowDate, cutoffMinutes),
-      triggered_at: nowIso,
-      action: 'snoozed',
-      break_duration_sec: 0,
-    },
-    database,
-    nowIso,
-  );
+    const settings = await database.user_settings.get(userId);
+    const snoozeMin = settings?.stretch_snooze_min ?? 5;
+    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  const activeSessions = await listActiveSessions(userId, database);
-  const hasActive = activeSessions.length > 0;
-  const state = await getStretchRuntimeState(database, nowIso, userId);
+    await createStretchLog(
+      userId,
+      {
+        logical_date: getLogicalDate(nowDate, cutoffMinutes),
+        triggered_at: nowIso,
+        action: 'snoozed',
+        break_duration_sec: 0,
+      },
+      database,
+      nowIso,
+    );
 
-  const next: StretchRuntimeState = {
-    ...state,
-    status: hasActive ? 'tracking' : 'idle',
-    last_tick_at: hasActive ? nowIso : null,
-    snooze_until: new Date(nowMs + snoozeMin * 60 * 1000).toISOString(),
-    updated_at: nowIso,
-  };
+    const activeSessions = await listActiveSessions(userId, database);
+    const hasActive = activeSessions.length > 0;
+    const state = await getStretchRuntimeState(database, nowIso, userId);
 
-  await database.stretch_runtime_state.put(next);
-  return next;
+    const next: StretchRuntimeState = {
+      ...state,
+      status: hasActive ? 'tracking' : 'idle',
+      last_tick_at: hasActive ? nowIso : null,
+      snooze_until: new Date(nowMs + snoozeMin * 60 * 1000).toISOString(),
+      updated_at: nowIso,
+    };
+
+    await saveStretchState(database, next);
+    return next;
+  });
 }

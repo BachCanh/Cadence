@@ -154,6 +154,7 @@ export function ActiveTimersBar({
                 </button>
                 <button
                   type="button"
+                  disabled={remaining > 0}
                   onClick={() => onCompletePomodoroBreak(pomo.task_id)}
                   className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--green)] text-white"
                 >

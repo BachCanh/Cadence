@@ -1,3 +1,4 @@
+import { isValidSessionRange } from '@/utils/validation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { format } from 'date-fns';
 import {
@@ -141,21 +142,24 @@ export function TaskDetailDrawer({
   const handleSaveManualSession = async () => {
     const startDt = combineLocalDateTime(sessionDate, sessionStart);
     const endDt = combineLocalDateTime(sessionDate, sessionEnd);
-    if (endDt.getTime() <= startDt.getTime()) {
+    if (!isValidSessionRange(startDt, endDt) || format(startDt, 'yyyy-MM-dd') !== sessionDate || format(endDt, 'yyyy-MM-dd') !== sessionDate) {
       onNotify('Giờ kết thúc phải sau giờ bắt đầu');
       return;
     }
 
+    let saved: TimeSession[];
+    try {
     if (editingSessionId) {
-      await updateManualSession(
+      saved = await updateManualSession(
         editingSessionId,
         { startedAt: startDt, endedAt: endDt, mode: sessionMode },
         db,
       );
+      if (!saved.length) { onNotify('Phiên làm việc không hợp lệ'); return; }
       setEditingSessionId(null);
       onNotify('Đã cập nhật phiên làm việc');
     } else {
-      await addManualSession(
+      saved = await addManualSession(
         userId,
         {
           taskId: task.id,
@@ -165,9 +169,11 @@ export function TaskDetailDrawer({
         },
         db,
       );
+      if (!saved.length) { onNotify('Phiên làm việc không hợp lệ'); return; }
       onNotify('Đã thêm phiên thủ công');
     }
     setShowAddSession(false);
+    } catch (error) { onNotify(error instanceof Error ? error.message : 'Phiên làm việc không hợp lệ'); }
   };
 
   const beginEditSession = (s: TimeSession) => {

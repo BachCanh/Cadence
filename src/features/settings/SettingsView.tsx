@@ -1,3 +1,4 @@
+import { SETTINGS_NUMBER_LIMITS } from '@/utils/validation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Activity,
@@ -8,6 +9,7 @@ import {
   CalendarDays,
   Download,
   Plus,
+  Pencil,
   Tag as TagIcon,
   Timer,
   Trash2,
@@ -25,7 +27,7 @@ import {
   updateRecurringRule,
 } from '@/db/repositories/recurringRuleRepo';
 import { updateUserSettings } from '@/db/repositories/settingsRepo';
-import { createTag, softDeleteTag } from '@/db/repositories/tagRepo';
+import { createTag, softDeleteTag, updateTag } from '@/db/repositories/tagRepo';
 import {
   exportBackupJson,
   exportSessionsCsv,
@@ -144,6 +146,9 @@ export function SettingsView({
   // Tag creator
   const [newTagName, setNewTagName] = useState('');
   const [newTagColor, setNewTagColor] = useState('#6366F1');
+  const [editingTagId, setEditingTagId] = useState<string | null>(null);
+  const [tagNameDraft, setTagNameDraft] = useState('');
+  const [tagColorDraft, setTagColorDraft] = useState('#6366F1');
 
   // Recurring Rule creator
   const [ruleTitle, setRuleTitle] = useState('');
@@ -174,7 +179,19 @@ export function SettingsView({
   const patchSettings = async (
     patch: Parameters<typeof updateUserSettings>[1],
   ) => {
-    await updateUserSettings(userId, patch, db);
+    const normalized = { ...patch };
+    let adjusted = false;
+    for (const [key, [min, max]] of Object.entries(SETTINGS_NUMBER_LIMITS)) {
+      const value = (patch as Record<string, unknown>)[key];
+      if (value === undefined) continue;
+      const next = typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : min;
+      (normalized as Record<string, unknown>)[key] = next;
+      adjusted ||= next !== value;
+    }
+    try {
+      await updateUserSettings(userId, normalized, db);
+      if (adjusted) onNotify('Giá trị đã được điều chỉnh về khoảng hợp lệ');
+    } catch (error) { onNotify(error instanceof Error ? error.message : 'Cài đặt không hợp lệ'); }
   };
 
   // --- Stretch Checklist helpers ---
@@ -565,6 +582,8 @@ export function SettingsView({
                 <input
                   type="number"
                   min={1}
+                  max={SETTINGS_NUMBER_LIMITS[key][1]}
+                  step={1}
                   value={settings[key]}
                   onChange={(e) =>
                     void patchSettings({
@@ -863,11 +882,18 @@ export function SettingsView({
                   key={tag.id}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--surface)] text-xs"
                 >
-                  <span
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: tag.color }}
-                  />
-                  <span>{tag.name}</span>
+                  {editingTagId === tag.id ? <>
+                    <input aria-label="Tag color" type="color" value={tagColorDraft} onChange={e => setTagColorDraft(e.target.value)} className="w-6 h-6" />
+                    <input aria-label="Tag name" value={tagNameDraft} onChange={e => setTagNameDraft(e.target.value)} className="w-28 bg-transparent outline-none" />
+                    <button aria-label="Save tag" disabled={!tagNameDraft.trim()} onClick={() => {
+                      void updateTag(tag.id, { name: tagNameDraft, color: tagColorDraft }, db).then(() => { setEditingTagId(null); onNotify('Đã cập nhật tag'); });
+                    }}>Lưu</button>
+                    <button aria-label="Cancel tag edit" onClick={() => setEditingTagId(null)}>Hủy</button>
+                  </> : <>
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: tag.color }} />
+                    <span>{tag.name}</span>
+                    <button aria-label={`Edit tag ${tag.name}`} onClick={() => { setEditingTagId(tag.id); setTagNameDraft(tag.name); setTagColorDraft(tag.color); }}><Pencil size={11} /></button>
+                  </>}
                   <button
                     type="button"
                     aria-label={`Delete tag ${tag.name}`}

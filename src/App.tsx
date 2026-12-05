@@ -247,6 +247,9 @@ export function App() {
     }, 120);
   }, []);
 
+  const openDetail = useCallback((id: string) => { setKeyboardTaskId(id); setSelectedTaskId(id); }, []);
+  const openFocus = useCallback((id: string) => { setKeyboardTaskId(id); setFocusTaskId(id); }, []);
+
   if (!ready || !settings) {
     return (
       <main className="min-h-dvh bg-[var(--canvas)] text-[var(--muted-text)] grid place-items-center text-xs">
@@ -290,14 +293,8 @@ export function App() {
             quickAddInputRef={quickAddInputRef}
             searchInputRef={searchInputRef}
             focusedTaskId={keyboardTaskId}
-            onOpenDetail={(id) => {
-              setKeyboardTaskId(id);
-              setSelectedTaskId(id);
-            }}
-            onOpenFocus={(id) => {
-              setKeyboardTaskId(id);
-              setFocusTaskId(id);
-            }}
+            onOpenDetail={openDetail}
+            onOpenFocus={openFocus}
             onNotify={(msg) => pushToast({ message: msg, tone: 'success' })}
           />
         ) : (
@@ -322,7 +319,7 @@ export function App() {
               <AnalyticsView
                 userId={userId}
                 logicalDate={logicalDate}
-                nowMs={nowMs}
+                nowMs={Math.floor(nowMs / 15000) * 15000}
               />
             )}
             {activeTab === 'Settings' && (

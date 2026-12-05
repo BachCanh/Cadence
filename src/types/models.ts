@@ -177,6 +177,7 @@ export interface StretchRuntimeState {
   break_target_sec: number | null;
   paused_task_ids: string[];
   updated_at: string;
+  scheduled_alert_receipts?: string[];
 }
 
 export interface PomoRuntimeState {
@@ -187,4 +188,5 @@ export interface PomoRuntimeState {
   phase_started_at: string;
   phase_target_sec: number;
   updated_at: string;
+  break_notified_at?: string;
 }

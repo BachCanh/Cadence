@@ -201,14 +201,18 @@ export async function computeAnalytics(
   const thresholdPct = settings?.streak_threshold_pct ?? 80;
   const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  const [allTasks, allSessions, allTags, allStretchLogs] = await Promise.all([
-    database.tasks.where('user_id').equals(input.userId).toArray(),
-    database.time_sessions.where('user_id').equals(input.userId).toArray(),
+  const todayLogical = getLogicalDate(nowDate, cutoffMinutes);
+  const heatmapStart = format(subDays(parseLocalDate(todayLogical), 83), 'yyyy-MM-dd');
+  const [periodTaskRows, periodSessionRows, heatmapSessionRows, allTags, allStretchLogs] = await Promise.all([
+    database.tasks.where('[user_id+logical_date]').between([input.userId, startDate], [input.userId, endDate], true, true).toArray(),
+    database.time_sessions.where('[user_id+logical_date]').between([input.userId, startDate], [input.userId, endDate], true, true).toArray(),
+    database.time_sessions.where('[user_id+logical_date]').between([input.userId, heatmapStart], [input.userId, todayLogical], true, true).toArray(),
     database.tags.where('user_id').equals(input.userId).toArray(),
-    database.stretch_logs.where('user_id').equals(input.userId).toArray(),
+    database.stretch_logs.where('[user_id+logical_date]').between([input.userId, startDate], [input.userId, endDate], true, true).toArray(),
   ]);
-
-  const activeTasks = allTasks.filter((t) => t.deleted_at === null);
+  const allSessions = [...new Map([...periodSessionRows, ...heatmapSessionRows].map(row => [row.id, row])).values()];
+  const referencedTasks = await database.tasks.bulkGet([...new Set(periodSessionRows.map(row => row.task_id))]);
+  const activeTasks = [...new Map([...periodTaskRows, ...referencedTasks.filter((row): row is Task => row !== undefined && row.user_id === input.userId)].map(row => [row.id, row])).values()].filter(row => row.deleted_at === null);
   const activeSessions = allSessions.filter((s) => s.deleted_at === null);
   const activeTags = allTags.filter((t) => t.deleted_at === null);
   const activeStretchLogs = allStretchLogs.filter((l) => l.deleted_at === null);
@@ -322,13 +326,14 @@ export async function computeAnalytics(
 
   // 4. Streak & 84-day (12-week) Heatmap
   const tasksByDate = new Map<string, { total: number; completed: number }>();
-  for (const t of activeTasks) {
-    if (t.status === 'carried_over') continue;
+  // Only compact date counters require all-time tasks; never retain the full history.
+  await database.tasks.where('user_id').equals(input.userId).each(t => {
+    if (t.deleted_at !== null || t.status === 'carried_over') return;
     const cur = tasksByDate.get(t.logical_date) ?? { total: 0, completed: 0 };
     cur.total += 1;
     if (t.status === 'completed') cur.completed += 1;
     tasksByDate.set(t.logical_date, cur);
-  }
+  });
 
   const qualifyingDates = Array.from(tasksByDate.entries())
     .filter(([, counts]) => {
@@ -357,7 +362,6 @@ export async function computeAnalytics(
     prevDateStr = d;
   }
 
-  const todayLogical = getLogicalDate(nowDate, cutoffMinutes);
   let currentStreak = 0;
   let streakCursor = qualifyingSet.has(todayLogical)
     ? parseLocalDate(todayLogical)
@@ -377,10 +381,6 @@ export async function computeAnalytics(
     );
   }
 
-  const heatmapStart = format(
-    subDays(parseLocalDate(todayLogical), 83),
-    'yyyy-MM-dd',
-  );
   const heatmapDates = enumerateDates(heatmapStart, todayLogical);
   const heatmap: HeatmapDayItem[] = heatmapDates.map((d) => {
     const totalSec = sessionSecByDate.get(d) ?? 0;

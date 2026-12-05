@@ -69,6 +69,13 @@ export class CadenceDB extends Dexie {
         });
       }
     });
+
+    this.version(3).stores({}).upgrade(async (tx) => {
+      // Evolve the local runtime envelope without adding a fourth local store.
+      await tx.table('stretch_runtime_state').toCollection().modify((state) => {
+        state.scheduled_alert_receipts ??= [];
+      });
+    });
   }
 }
 

@@ -2,6 +2,7 @@ import type { UserSettings } from '../../types/models';
 import { type CadenceDB, db } from '../dexie';
 import { createDefaultUserSettings } from '../seed';
 import { enqueueOutbox } from './outbox';
+import { assertUserSettings } from '../../engines/backupValidation';
 
 export type UserSettingsPatch = Partial<
   Omit<UserSettings, 'user_id' | 'updated_at'>
@@ -61,6 +62,8 @@ export async function updateUserSettings(
         user_id: userId,
         updated_at: nowIso,
       };
+
+      assertUserSettings(updated);
 
       await database.user_settings.put(updated);
       await enqueueOutbox(database, {
