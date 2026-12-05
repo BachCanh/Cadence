@@ -6,15 +6,15 @@ const browser = await chromium.launch();
 const dir='test-results/e2e/mobile-touch'; fs.mkdirSync(dir,{recursive:true});
 for (const size of [{width:390,height:844},{width:375,height:667},{width:320,height:568}]) {
  const context=await browser.newContext({viewport:size,isMobile:true,hasTouch:true,timezoneId:'Asia/Ho_Chi_Minh'});
- await context.addInitScript(() => { class FakeSpeech { constructor(){ window.fakeSpeech=this; } start(){} stop(){ this.onend?.(); } } window.SpeechRecognition=FakeSpeech; window.webkitSpeechRecognition=FakeSpeech; });
+ await context.addInitScript(() => { class FakeSpeech { constructor(){ window.fakeSpeech=this; } start(){this.onstart?.()} stop(){ this.onend?.(); } } window.SpeechRecognition=FakeSpeech; window.webkitSpeechRecognition=FakeSpeech; });
  const page=await context.newPage();
  try {
   await page.goto(baseURL); const mic=page.getByRole('button',{name:'Voice input'});await mic.waitFor();
-  await mic.tap(); await page.waitForTimeout(200);assert.equal(await mic.getAttribute('aria-pressed'),'true');assert.match(await page.locator('#voice-status').innerText(),/Đang bật micro/);
+  await mic.tap(); await page.waitForTimeout(200);assert.equal(await mic.getAttribute('aria-pressed'),'true');assert.match(await page.locator('#voice-status').innerText(),/Đang nghe/);
   await page.screenshot({path:`${dir}/${size.width}-listening.png`});
   await page.evaluate(()=>{window.fakeSpeech.onresult({results:[{0:{transcript:'Kiểm tra giọng nói'},isFinal:true}]});window.fakeSpeech.onend()});await page.waitForTimeout(150);
   assert.equal(await mic.getAttribute('aria-pressed'),'false');assert.match(await page.locator('#voice-status').innerText(),/Đã dừng nghe/);assert.equal(await page.getByRole('textbox',{name:'Add a task'}).inputValue(),'Kiểm tra giọng nói');
-  await mic.tap(); await page.waitForTimeout(100); await page.evaluate(()=>window.fakeSpeech.onerror());await page.waitForTimeout(150);assert.match(await page.locator('#voice-status').innerText(),/kiểm tra quyền micro/i);await page.screenshot({path:`${dir}/${size.width}-mic-error.png`});
+  await mic.tap(); await page.waitForTimeout(100); await page.evaluate(()=>window.fakeSpeech.onerror({error:"not-allowed"}));await page.waitForTimeout(150);assert.match(await page.locator('#voice-status').innerText(),/quyền micro/i);await page.screenshot({path:`${dir}/${size.width}-mic-error.png`});
   const input=page.getByRole('textbox',{name:'Add a task'});await input.fill('Chạm kiểm tra thật 30 minutes');await input.press('Enter');const card=page.locator('article').filter({hasText:'Chạm kiểm tra thật'});await card.waitFor();
   const timer=card.getByRole('button',{name:'Start timer'});await timer.scrollIntoViewIfNeeded();await timer.tap();await card.getByRole('button',{name:'Pause timer'}).waitFor();
   const pause=card.getByRole('button',{name:'Pause timer'});await pause.tap();await timer.waitFor();

@@ -8,7 +8,7 @@ import {
   Tag as TagIcon,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useMemo, useRef, useState, type RefObject } from 'react';
 import { db } from '@/db/dexie';
 import { updateUserSettings } from '@/db/repositories/settingsRepo';
 import { createTask } from '@/db/repositories/taskRepo';
@@ -45,13 +45,10 @@ export function SmartQuickAdd({
   onTaskCreated,
 }: SmartQuickAddProps) {
   const [input, setInput] = useState('');
-  const [voiceAttempted, setVoiceAttempted] = useState(false);
-  const [voiceEnded, setVoiceEnded] = useState(false);
-  const wasListeningRef = useRef(false);
   const internalRef = useRef<HTMLInputElement>(null);
   const inputRef = externalRef ?? internalRef;
 
-  const { isListening, disabledReason, toggleListening, stopListening } =
+  const { isListening, isStarting, status, errorCode, errorMessage, disabledReason, toggleListening, stopListening } =
     useVoiceInput({
       lang: voiceLang,
       isOnline,
@@ -59,11 +56,6 @@ export function SmartQuickAdd({
         setInput(text);
       },
     });
-
-  useEffect(() => {
-    if (wasListeningRef.current && !isListening) setVoiceEnded(true);
-    wasListeningRef.current = isListening;
-  }, [isListening]);
 
   const parsed = useMemo(() => parseTaskInput(input, tags), [input, tags]);
 
@@ -75,8 +67,8 @@ export function SmartQuickAdd({
   const hasVisibleChips = parsed.tokens.length > 0;
 
   const handleSubmit = async () => {
-    if (isListening) {
-      stopListening();
+    if (isListening || isStarting) {
+      stopListening(true);
     }
     const fallbackTitle = input.trim();
     const finalTitle = parsed.title.trim() || fallbackTitle;
@@ -149,13 +141,10 @@ export function SmartQuickAdd({
         <button
           type="button"
           disabled={disabledReason !== null}
-          onClick={() => {
-            setVoiceAttempted(true);
-            setVoiceEnded(false);
-            toggleListening();
-          }}
+          onClick={toggleListening}
           aria-label="Voice input"
-          aria-pressed={isListening}
+          aria-pressed={isListening || isStarting}
+          aria-busy={isStarting}
           aria-describedby="voice-status"
           title={
             disabledReason ??
@@ -184,14 +173,15 @@ export function SmartQuickAdd({
         </button>
       </div>
 
-      <div id="voice-status" role="status" aria-live="polite" className={cn('voice-status', !isListening && !voiceAttempted && !disabledReason && 'voice-status-idle')}>
-        {disabledReason ?? (isListening
-          ? 'Đang bật micro, hãy nói. Chạm lần nữa để dừng.'
-          : voiceEnded
-            ? 'Đã dừng nghe. Nếu chưa nhận được lời nói, hãy kiểm tra quyền micro và thử lại.'
-            : voiceAttempted
-              ? 'Chưa bật được micro. Kiểm tra quyền micro rồi thử lại.'
+      <div id="voice-status" role="status" aria-live="polite" className={cn('voice-status', status === 'idle' && !disabledReason && 'voice-status-idle')}>
+        {disabledReason ?? errorMessage ?? (isStarting
+          ? 'Đang kết nối micro… Chờ trình duyệt bật nhận giọng nói.'
+          : isListening
+            ? 'Đang nghe. Hãy nói; chạm micro để dừng.'
+            : status === 'stopped'
+              ? 'Đã dừng nghe. Bạn có thể sửa nội dung rồi thêm task.'
               : 'Chạm micro để nhập bằng giọng nói.')}
+        {errorCode && <span className="block text-xs mt-1">Mã lỗi: {errorCode}</span>}
       </div>
 
       {hasVisibleChips && (

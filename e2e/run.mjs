@@ -10,6 +10,7 @@ const scenarios = [
   ['mobile-layout-repair', 'mobile-layout-repair.mjs'],
   ['mobile-floating-state', 'mobile-floating-state.mjs'],
   ['mobile-touch-audit', 'mobile-touch-audit.mjs'],
+  ['voice-lifecycle', 'voice-lifecycle.mjs'],
   ['mobile-swipe', 'mobile-swipe.mjs'],
   ['mobile-toast-tap', 'mobile-toast-tap.mjs'],
   ['mobile-verification', 'mobile-verification.mjs'],
