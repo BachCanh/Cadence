@@ -7,6 +7,12 @@ import { baseURL, outputRoot, port, root } from './config.mjs';
 
 const scenarios = [
   ['app-flows', 'app-flows.mjs'],
+  ['mobile-layout-repair', 'mobile-layout-repair.mjs'],
+  ['mobile-floating-state', 'mobile-floating-state.mjs'],
+  ['mobile-touch-audit', 'mobile-touch-audit.mjs'],
+  ['mobile-swipe', 'mobile-swipe.mjs'],
+  ['mobile-toast-tap', 'mobile-toast-tap.mjs'],
+  ['mobile-verification', 'mobile-verification.mjs'],
   ['import-and-pomodoro-desktop', 'import-and-pomodoro.mjs'],
   ['import-and-pomodoro-mobile', 'import-and-pomodoro.mjs', 'all', 'mobile'],
   ['settings-and-alerts', 'settings-and-alerts.mjs'],

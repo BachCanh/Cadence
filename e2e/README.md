@@ -22,3 +22,5 @@ Coverage includes the main desktop/mobile flows, offline reload, parser chips, t
 Screenshots, traces, downloaded backups and JSON/log output go only to ignored `test-results/e2e/`. No generated artifacts belong in this directory. The layout capture tool in `tools/` is optional: start a preview on `E2E_PORT`, then run `node e2e/tools/mobile-layout-capture.mjs`.
 
 Engine and SQL regressions remain under `src/**/__tests__/` and run with `npm test`. The old audit-only probes and historical SQL reproduction are not part of this browser runner; their regression replacements are the Wave 1/Wave 2 unit and SQL tests in `src/`.
+
+Mobile geometry, touch, voice, swipe and toast regressions run as part of `npm run test:e2e`; their screenshots and measurements are generated under `test-results/e2e/`. The optional mobile-layout capture tool covers 390×844 and 375×667 in both themes.

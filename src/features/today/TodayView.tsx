@@ -214,10 +214,10 @@ export function TodayView({
             Today<span className="text-[var(--indigo)]">.</span>
           </h1>
           <p className="text-xs text-[var(--muted-text)] flex items-center gap-2 tabnums">
-            <span className="hidden lg:inline">
+            <span>
               {completedCount}/{totalCount} xong
             </span>
-            <span className="hidden lg:inline">·</span>
+            <span>·</span>
             <span>
               <strong className="text-[var(--indigo)] font-semibold">
                 {formatDurationShort(totalActualSec)}
@@ -240,9 +240,10 @@ export function TodayView({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm task... (/)"
+              placeholder="Tìm task..."
               className="w-full sm:w-36 bg-transparent border-0 outline-none text-xs text-[var(--text)] placeholder:text-[var(--faint)]"
             />
+            <span aria-hidden="true" className="hidden lg:inline text-[var(--faint)]">(/)</span>
             {searchQuery && (
               <button
                 type="button"

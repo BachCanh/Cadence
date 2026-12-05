@@ -2,7 +2,6 @@ import {
   AlarmClock,
   ArrowRight,
   Clock3,
-  ChevronDown,
   Flag,
   Mic,
   Plus,
@@ -46,7 +45,6 @@ export function SmartQuickAdd({
   onTaskCreated,
 }: SmartQuickAddProps) {
   const [input, setInput] = useState('');
-  const [presetsOpen, setPresetsOpen] = useState(false);
   const [voiceAttempted, setVoiceAttempted] = useState(false);
   const [voiceEnded, setVoiceEnded] = useState(false);
   const wasListeningRef = useRef(false);
@@ -113,14 +111,13 @@ export function SmartQuickAdd({
   };
 
   return (
-    <section className={cn("quick-add mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition-colors focus-within:border-[var(--indigo)]/60", presetsOpen && "presets-open")}>
+    <section className="quick-add mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition-colors focus-within:border-[var(--indigo)]/60">
       <div className="min-h-[50px] flex items-center gap-2">
         <Plus size={18} className="text-[var(--indigo)] shrink-0" />
         <input
           ref={inputRef}
           type="text"
           aria-label="Add a task"
-          onFocus={() => setPresetsOpen(true)}
           value={input}
           onChange={(e) => {
             setInput(e.target.value);
@@ -136,13 +133,10 @@ export function SmartQuickAdd({
               void handleSubmit();
             }
           }}
-          placeholder='Thêm task nhanh... vd "30 phút leetcode lúc 20:00 #Study"'
+          placeholder='Thêm task... vd "30p leetcode 20:00"'
           className="flex-1 min-w-0 bg-transparent border-0 outline-none text-sm text-[var(--text)] placeholder:text-[var(--faint)]"
         />
 
-        <button type="button" className="lg:hidden text-[var(--muted-text)]" aria-label="Tùy chọn thời lượng" aria-expanded={presetsOpen} onClick={() => setPresetsOpen(value => !value)}>
-          <ChevronDown size={16} />
-        </button>
         <button
           type="button"
           onClick={handleToggleVoiceLang}
@@ -201,7 +195,7 @@ export function SmartQuickAdd({
       </div>
 
       {hasVisibleChips && (
-        <div className="border-t border-[var(--border)] py-2 flex flex-wrap items-center gap-1.5">
+        <div className="quick-chips border-t border-[var(--border)] py-2 flex flex-wrap items-center gap-1.5">
           <span className="text-[9px] font-bold tracking-wider text-[var(--faint)] mr-1 uppercase">
             Smart Parse
           </span>

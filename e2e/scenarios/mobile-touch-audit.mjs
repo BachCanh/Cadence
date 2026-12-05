@@ -1,14 +1,15 @@
+import { baseURL } from '../config.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const browser = await chromium.launch();
-const dir='_audit_e2e/mobile-touch'; fs.mkdirSync(dir,{recursive:true});
+const dir='test-results/e2e/mobile-touch'; fs.mkdirSync(dir,{recursive:true});
 for (const size of [{width:390,height:844},{width:375,height:667},{width:320,height:568}]) {
  const context=await browser.newContext({viewport:size,isMobile:true,hasTouch:true,timezoneId:'Asia/Ho_Chi_Minh'});
  await context.addInitScript(() => { class FakeSpeech { constructor(){ window.fakeSpeech=this; } start(){} stop(){ this.onend?.(); } } window.SpeechRecognition=FakeSpeech; window.webkitSpeechRecognition=FakeSpeech; });
  const page=await context.newPage();
  try {
-  await page.goto('http://127.0.0.1:4173'); const mic=page.getByRole('button',{name:'Voice input'});await mic.waitFor();
+  await page.goto(baseURL); const mic=page.getByRole('button',{name:'Voice input'});await mic.waitFor();
   await mic.tap(); await page.waitForTimeout(200);assert.equal(await mic.getAttribute('aria-pressed'),'true');assert.match(await page.locator('#voice-status').innerText(),/Đang bật micro/);
   await page.screenshot({path:`${dir}/${size.width}-listening.png`});
   await page.evaluate(()=>{window.fakeSpeech.onresult({results:[{0:{transcript:'Kiểm tra giọng nói'},isFinal:true}]});window.fakeSpeech.onend()});await page.waitForTimeout(150);
@@ -26,7 +27,7 @@ for (const size of [{width:390,height:844},{width:375,height:667},{width:320,hei
 }
 const unsupported = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
 await unsupported.addInitScript(() => { Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true}); Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true}); });
-const unsupportedPage=await unsupported.newPage(); await unsupportedPage.goto('http://127.0.0.1:4173');
+const unsupportedPage=await unsupported.newPage(); await unsupportedPage.goto(baseURL);
 await unsupportedPage.getByRole('button',{name:'Voice input'}).waitFor();
 assert.equal(await unsupportedPage.getByRole('button',{name:'Voice input'}).isDisabled(),true);
 assert.match(await unsupportedPage.locator('#voice-status').innerText(),/không hỗ trợ Voice/);

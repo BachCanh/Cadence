@@ -867,7 +867,7 @@ export function SettingsView({
           <div>
             <h3 className="text-xs font-semibold">Tags &amp; Recurring Rules</h3>
             <p className="text-[11px] text-[var(--faint)] mt-0.5">
-              Quản lý nhãn màu và quy tắc lặp lại (Patch v1.1)
+              Quản lý nhãn màu và quy tắc lặp lại
             </p>
           </div>
         </div>
@@ -876,11 +876,11 @@ export function SettingsView({
           {/* Tags Manager */}
           <div className="space-y-2">
             <div className="text-xs font-semibold">Tags</div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="settings-tags flex flex-wrap gap-1.5">
               {tags.map((tag) => (
                 <div
                   key={tag.id}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--surface)] text-xs"
+                  className="settings-tag inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--surface)] text-xs"
                 >
                   {editingTagId === tag.id ? <>
                     <input aria-label="Tag color" type="color" value={tagColorDraft} onChange={e => setTagColorDraft(e.target.value)} className="w-6 h-6" />
@@ -905,7 +905,7 @@ export function SettingsView({
                 </div>
               ))}
             </div>
-            <div className="flex items-center gap-2 pt-1">
+            <div className="settings-tag-add flex items-center gap-2 pt-1">
               <input
                 type="color"
                 value={newTagColor}
@@ -978,7 +978,7 @@ export function SettingsView({
             )}
 
             {/* New Recurring Rule Form */}
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5">
+            <div className="recurring-form rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5">
               <div className="text-[11px] font-semibold text-[var(--muted-text)]">
                 Tạo quy tắc lặp mới
               </div>
@@ -989,7 +989,7 @@ export function SettingsView({
                 placeholder="Tên task lặp (vd: Leetcode, Đọc sách)..."
                 className="w-full h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
               />
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <div className="rule-fields grid grid-cols-2 sm:grid-cols-3 gap-2">
                 <select
                   value={ruleFrequency}
                   onChange={(e) =>
@@ -1068,7 +1068,7 @@ export function SettingsView({
                 </label>
               )}
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="rule-time grid grid-cols-2 gap-2">
                 <input
                   type="time"
                   value={ruleTime}
@@ -1086,7 +1086,7 @@ export function SettingsView({
                 </label>
               </div>
 
-              <div className="flex flex-wrap gap-1">
+              <div className="rule-tags flex flex-wrap gap-1">
                 {tags.map((tag) => {
                   const picked = ruleTagIds.includes(tag.id);
                   return (
@@ -1117,11 +1117,11 @@ export function SettingsView({
                 type="text"
                 value={ruleSubtasksRaw}
                 onChange={(e) => setRuleSubtasksRaw(e.target.value)}
-                placeholder="Subtasks mẫu (cách nhau bằng dấu phẩy)..."
+                placeholder="Subtasks mẫu (cách nhau dấu phẩy)"
                 className="w-full h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
               />
 
-              <div className="flex justify-end">
+              <div className="rule-save flex justify-end">
                 <Button
                   size="sm"
                   variant="primary"
@@ -1159,7 +1159,7 @@ export function SettingsView({
                 Mở trực tiếp trên Excel chuẩn tiếng Việt (UTF-8 BOM)
               </div>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="backup-csv flex flex-wrap gap-1.5">
               <Button
                 size="sm"
                 variant="outline"
@@ -1191,7 +1191,7 @@ export function SettingsView({
                 Toàn bộ dữ liệu (kể cả stretch_logs)
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="backup-json flex gap-2">
               <Button
                 size="sm"
                 variant="outline"

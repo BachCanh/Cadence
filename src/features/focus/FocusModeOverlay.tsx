@@ -397,7 +397,7 @@ export function FocusModeOverlay({
           className="mt-7 inline-flex items-center gap-2 text-xs text-[var(--faint)] hover:text-[var(--text)]"
         >
           <span>Thoát Focus Mode</span>
-          <kbd className="px-1.5 py-0.5 rounded border border-[var(--border)] text-[10px]">
+          <kbd className="hidden lg:inline-flex px-1.5 py-0.5 rounded border border-[var(--border)] text-[10px]">
             Esc
           </kbd>
         </button>

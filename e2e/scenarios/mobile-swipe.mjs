@@ -1,8 +1,9 @@
+import { baseURL } from '../config.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 const b=await chromium.launch(),c=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,timezoneId:'Asia/Ho_Chi_Minh'}),p=await c.newPage();
 try {
- await p.goto('http://127.0.0.1:4173');const input=p.getByRole('textbox',{name:'Add a task'});await input.waitFor();
+ await p.goto(baseURL);const input=p.getByRole('textbox',{name:'Add a task'});await input.waitFor();
  for(let i=0;i<8;i++){await input.fill('Cuộn và kéo '+i);await input.press('Enter');await p.waitForTimeout(100)} await p.reload();await input.waitFor();
  const cdp=await c.newCDPSession(p);await p.evaluate(()=>window.scrollTo(0,250));await p.waitForTimeout(200);
  const cards=p.locator('article');let rect=await cards.nth(2).boundingBox();let x=rect.x+rect.width*.6,y=Math.min(650,rect.y+25),old=await p.evaluate(()=>scrollY);

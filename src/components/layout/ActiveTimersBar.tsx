@@ -74,13 +74,17 @@ export function ActiveTimersBar({
     stretchState?.status === 'prompting' ||
     stretchState?.status === 'resting' ||
     stretchState?.status === 'ready_to_resume';
+  const hideOnMobile =
+    activeSessions.length === 0 &&
+    pomoBreakStates.length === 0 &&
+    liveActiveStretchSec === 0;
 
   if (!hasAnyItem) {
     return null;
   }
 
   return (
-    <div className="active-timers fixed z-30 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]">
+    <div className={cn('active-timers fixed z-30 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]', hideOnMobile && 'hidden lg:block')}>
       <div className="active-timers-shell flex items-center gap-2.5 p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md shadow-lg overflow-x-auto">
         <button type="button" className="timer-summary lg:hidden" aria-expanded={expanded} aria-controls="active-timer-list" onClick={() => setExpanded(value => !value)}>
           <Activity size={16} />
