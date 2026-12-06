@@ -1,4 +1,5 @@
 import { format, parseISO } from 'date-fns';
+import { vi } from 'date-fns/locale';
 import {
   Activity,
   BarChart3,
@@ -35,6 +36,7 @@ export interface AppShellProps {
   selectedTagFilter: string | null;
   onSelectTagFilter: (tagId: string | null) => void;
   onOpenRecurringSettings?: () => void;
+  hasActiveTimersBar?: boolean;
   children: ReactNode;
 }
 
@@ -43,10 +45,10 @@ const NAV_ITEMS: ReadonlyArray<{
   label: string;
   icon: typeof Activity;
 }> = [
-  { id: 'Today', label: 'Today', icon: Activity },
-  { id: 'History', label: 'History', icon: History },
-  { id: 'Analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'Settings', label: 'Settings', icon: Settings },
+  { id: 'Today', label: 'Hôm nay', icon: Activity },
+  { id: 'History', label: 'Lịch sử', icon: History },
+  { id: 'Analytics', label: 'Thống kê', icon: BarChart3 },
+  { id: 'Settings', label: 'Cài đặt', icon: Settings },
 ];
 
 export function AppShell({
@@ -65,6 +67,7 @@ export function AppShell({
   selectedTagFilter,
   onSelectTagFilter,
   onOpenRecurringSettings,
+  hasActiveTimersBar = false,
   children,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -72,21 +75,32 @@ export function AppShell({
   const activeDayTasks = todayTasks.filter((t) => t.status !== 'carried_over');
   const doneCount = activeDayTasks.filter((t) => t.status === 'completed').length;
   const totalCount = activeDayTasks.length;
-  const pct = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 0;
 
-  const formattedDate = format(parseISO(logicalDate), 'EEE, MMM d');
-  const ringCircumference = 2 * Math.PI * 14;
-  const ringOffset = ringCircumference * (1 - pct / 100);
+  const formattedDate = format(parseISO(logicalDate), 'EEE, d MMM', {
+    locale: vi,
+  });
 
   const syncLabel = isGuest
-    ? `Guest · Local (${isOnline ? 'Online' : 'Offline'})`
+    ? `Khách · ${isOnline ? 'Lưu trên máy' : 'Ngoại tuyến'}`
     : syncStatus === 'syncing'
-      ? 'Syncing...'
+      ? 'Đang đồng bộ...'
       : syncStatus === 'error'
-        ? 'Sync Error'
+        ? 'Lỗi đồng bộ'
         : syncStatus === 'offline' || !isOnline
-          ? 'Offline · Local'
-          : 'Synced';
+          ? 'Ngoại tuyến'
+          : 'Đã đồng bộ';
+
+  const mobileSyncLabel = isGuest
+    ? isOnline
+      ? 'Trên máy'
+      : 'Ngoại tuyến'
+    : syncStatus === 'syncing'
+      ? 'Đang đồng bộ'
+      : syncStatus === 'error'
+        ? 'Lỗi'
+        : !isOnline || syncStatus === 'offline'
+          ? 'Ngoại tuyến'
+          : 'Đã đồng bộ';
 
   const syncTooltip =
     syncStatus === 'error' && syncError
@@ -97,22 +111,29 @@ export function AppShell({
     syncStatus === 'error'
       ? 'bg-[var(--rose)]'
       : syncStatus === 'syncing'
-        ? 'bg-[var(--indigo)] animate-pulse'
+        ? 'bg-[var(--primary)] animate-pulse'
         : !isOnline || syncStatus === 'offline'
           ? 'bg-[var(--amber)]'
           : 'bg-[var(--green)]';
+
+  const themeLabel =
+    theme === 'dark'
+      ? 'Giao diện tối — chạm để đổi'
+      : theme === 'light'
+        ? 'Giao diện sáng — chạm để đổi'
+        : 'Theo hệ thống — chạm để đổi';
 
   return (
     <div className="min-h-dvh bg-[var(--canvas)] text-[var(--text)] flex flex-col lg:flex-row">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex flex-col sticky top-0 h-dvh border-r border-[var(--border)] bg-[var(--canvas)] py-5 px-3 transition-all duration-150 shrink-0',
+          'hidden lg:flex flex-col sticky top-0 h-dvh border-r border-[var(--border)] bg-[var(--canvas)] py-5 px-3 transition-[width] duration-150 shrink-0',
           collapsed ? 'w-[68px]' : 'w-[240px]',
         )}
       >
         <div className="flex items-center gap-2.5 px-1.5 h-8">
-          <div className="w-7 h-7 rounded-lg bg-[var(--indigo)] text-white grid place-items-center shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center shrink-0">
             <Activity size={16} />
           </div>
           {!collapsed && (
@@ -121,7 +142,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
             className="ml-auto w-7 h-7 rounded-md grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
           >
             {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
@@ -141,31 +162,32 @@ export function AppShell({
         </div>
 
         {!collapsed && (
-          <div className="px-2.5 pb-2 text-[10px] font-bold tracking-wider text-[var(--faint)] uppercase">
-            Workspace
+          <div className="px-2.5 pb-2 text-[11px] font-semibold tracking-wide text-[var(--faint)] uppercase">
+            Không gian
           </div>
         )}
 
-        <nav className="grid gap-1">
+        <nav aria-label="Điều hướng chính" className="grid gap-1">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
             const isSelected = activeTab === id;
             return (
               <button
                 key={id}
                 type="button"
+                aria-current={isSelected ? 'page' : undefined}
                 onClick={() => onSelectTab(id)}
                 title={collapsed ? label : undefined}
                 className={cn(
                   'h-9 w-full flex items-center gap-2.5 px-2.5 rounded-lg text-[13px] transition-colors',
                   collapsed && 'justify-center px-0',
                   isSelected
-                    ? 'bg-[var(--surface-2)] text-[var(--text)] font-medium'
+                    ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
                     : 'text-[var(--muted-text)] hover:bg-[var(--surface)] hover:text-[var(--text)]',
                 )}
               >
                 <Icon
                   size={17}
-                  className={isSelected ? 'text-[var(--indigo)] shrink-0' : 'shrink-0'}
+                  className={isSelected ? 'text-[var(--primary)] shrink-0' : 'shrink-0'}
                 />
                 {!collapsed && <span className="truncate">{label}</span>}
                 {!collapsed && id === 'Today' && (
@@ -181,8 +203,8 @@ export function AppShell({
         {/* Real Tags filter */}
         {!collapsed && (
           <div className="mt-7 flex-1 min-h-0 overflow-y-auto">
-            <div className="px-2.5 pb-2 text-[10px] font-bold tracking-wider text-[var(--faint)] uppercase">
-              Tags
+            <div className="px-2.5 pb-2 text-[11px] font-semibold tracking-wide text-[var(--faint)] uppercase">
+              Nhãn
             </div>
             <div className="grid gap-0.5">
               {tags.map((tag) => {
@@ -225,7 +247,7 @@ export function AppShell({
                 className="mt-5 h-8 w-full flex items-center gap-2.5 px-2.5 rounded-md text-xs text-[var(--muted-text)] hover:bg-[var(--surface)] hover:text-[var(--text)] transition-colors"
               >
                 <CalendarDays size={15} className="shrink-0" />
-                <span className="truncate">Recurring rules</span>
+                <span className="truncate">Quy tắc lặp lại</span>
                 <ChevronRight size={13} className="ml-auto text-[var(--faint)]" />
               </button>
             )}
@@ -241,14 +263,14 @@ export function AppShell({
             )}
           >
             {!collapsed && (
-              <span className="text-xs text-[var(--muted-text)]">Theme</span>
+              <span className="text-xs text-[var(--muted-text)]">Giao diện</span>
             )}
             <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-[var(--surface)] border border-[var(--border)]">
               {(
                 [
-                  { mode: 'light', label: 'Light theme', icon: Sun },
-                  { mode: 'dark', label: 'Dark theme', icon: Moon },
-                  { mode: 'system', label: 'System theme', icon: Monitor },
+                  { mode: 'light', label: 'Giao diện sáng', icon: Sun },
+                  { mode: 'dark', label: 'Giao diện tối', icon: Moon },
+                  { mode: 'system', label: 'Theo hệ thống', icon: Monitor },
                 ] as const
               )
                 .filter((item) => !collapsed || theme === item.mode)
@@ -283,15 +305,15 @@ export function AppShell({
 
           {!collapsed && (
             <div className="mt-2 px-1.5 flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid place-items-center text-[11px] font-semibold text-[var(--indigo)]">
-                {userEmail ? userEmail[0].toUpperCase() : 'G'}
+              <div className="w-7 h-7 rounded-full bg-[var(--surface-2)] border border-[var(--border)] grid place-items-center text-[11px] font-semibold text-[var(--primary)]">
+                {userEmail ? userEmail[0].toUpperCase() : 'K'}
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-medium truncate">
-                  {userEmail ?? 'Guest Mode'}
+                  {userEmail ?? 'Chế độ khách'}
                 </div>
                 <div className="text-[11px] text-[var(--faint)] truncate">
-                  {isGuest ? 'IndexedDB · Local-First' : 'Supabase · Local-First'}
+                  {isGuest ? 'Lưu cục bộ trên máy' : 'Đồng bộ đám mây'}
                 </div>
               </div>
             </div>
@@ -302,112 +324,93 @@ export function AppShell({
       {/* Main Content Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header (< 1024px) */}
-        <header className="mobile-header lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/95 backdrop-blur-md">
-          <div className="h-14 px-3.5 flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-[var(--indigo)] text-white grid place-items-center shrink-0">
-            <Activity size={15} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-semibold truncate">
-              Cadence · {formattedDate}
+        <header className="lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/95">
+          <div className="min-h-[52px] px-4 flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center shrink-0">
+              <Activity size={15} />
             </div>
-            <div className="text-[11px] text-[var(--muted-text)] tabnums">
-              {doneCount}/{totalCount} hoàn thành
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold truncate capitalize">
+                Cadence · {formattedDate}
+              </div>
+              <div className="text-[11px] text-[var(--muted-text)] tabnums">
+                {doneCount}/{totalCount} hoàn thành
+              </div>
             </div>
-          </div>
 
-          {/* Progress Ring */}
-          <div className="relative w-9 h-9 grid place-items-center shrink-0">
-            <svg viewBox="0 0 36 36" className="w-9 h-9 -rotate-90">
-              <circle
-                cx="18"
-                cy="18"
-                r="14"
-                fill="none"
-                stroke="var(--border)"
-                strokeWidth="3"
-              />
-              <circle
-                cx="18"
-                cy="18"
-                r="14"
-                fill="none"
-                stroke="var(--indigo)"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeDasharray={ringCircumference}
-                strokeDashoffset={ringOffset}
-              />
-            </svg>
-            <span className="absolute text-[9px] font-medium tabnums">
-              {doneCount}/{totalCount}
-            </span>
-          </div>
+            {/* Online/Offline Sync Chip */}
+            <div
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11px] font-medium text-[var(--muted-text)]"
+              title={syncTooltip}
+            >
+              <span className={cn('w-2 h-2 rounded-full shrink-0', syncDotClass)} />
+              <span>{mobileSyncLabel}</span>
+            </div>
 
-          {/* Online/Offline Sync Dot */}
-          <div
-            className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border)] bg-[var(--surface)] text-[10px] text-[var(--muted-text)]"
-            title={syncTooltip}
-          >
-            <span className={cn('w-2 h-2 rounded-full', syncDotClass)} />
-            <span>
-              {isGuest
-                ? isOnline
-                  ? 'Local'
-                  : 'Offline'
-                : syncStatus === 'syncing'
-                  ? 'Syncing'
-                  : syncStatus === 'error'
-                    ? 'Error'
-                    : isOnline
-                      ? 'Synced'
-                      : 'Offline'}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            aria-label="Toggle theme"
-            onClick={() =>
-              onChangeTheme(
-                theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark',
-              )
-            }
-            className="w-8 h-8 rounded-lg grid place-items-center border border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)]"
-          >
-            {theme === 'dark' ? (
-              <Moon size={14} />
-            ) : theme === 'light' ? (
-              <Sun size={14} />
-            ) : (
-              <Monitor size={14} />
-            )}
-          </button>
+            <button
+              type="button"
+              aria-label={themeLabel}
+              onClick={() =>
+                onChangeTheme(
+                  theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark',
+                )
+              }
+              className="min-h-11 min-w-11 -mr-1.5 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] active:bg-[var(--surface-2)]"
+            >
+              <span className="w-9 h-9 rounded-lg grid place-items-center border border-[var(--border)] bg-[var(--surface)]">
+                {theme === 'dark' ? (
+                  <Moon size={15} />
+                ) : theme === 'light' ? (
+                  <Sun size={15} />
+                ) : (
+                  <Monitor size={15} />
+                )}
+              </span>
+            </button>
           </div>
         </header>
 
         <main className="flex-1 min-w-0">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-10 pt-5 lg:pt-10 pb-[calc(11.5rem+env(safe-area-inset-bottom))] lg:pb-28">
+          <div
+            className={cn(
+              'max-w-4xl mx-auto px-4 sm:px-6 lg:px-10 pt-4 lg:pt-10 lg:pb-28',
+              hasActiveTimersBar
+                ? 'pb-[calc(11rem+env(safe-area-inset-bottom))]'
+                : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))]',
+            )}
+          >
             {children}
           </div>
         </main>
       </div>
 
       {/* Mobile Bottom Navigation (< 1024px) */}
-      <nav className="mobile-nav lg:hidden fixed bottom-0 left-0 right-0 z-20 min-h-16 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--canvas)]/95 backdrop-blur-md grid grid-cols-4 items-center px-2">
+      <nav
+        aria-label="Điều hướng chính"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-20 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--surface)]/95 grid grid-cols-4 items-center px-2"
+      >
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isSelected = activeTab === id;
           return (
             <button
               key={id}
               type="button"
+              aria-current={isSelected ? 'page' : undefined}
               onClick={() => onSelectTab(id)}
               className={cn(
-                'flex flex-col items-center justify-center gap-1 py-1.5 text-[11px]',
-                isSelected ? 'text-[var(--indigo)] font-medium' : 'text-[var(--faint)]',
+                'relative min-h-12 flex flex-col items-center justify-center gap-1 py-1 text-[11px] rounded-xl transition-colors',
+                isSelected
+                  ? 'text-[var(--primary)] font-semibold'
+                  : 'text-[var(--faint)] font-medium',
               )}
             >
-              <Icon size={18} />
+              {isSelected && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 w-7 h-0.5 rounded-full bg-[var(--primary)]"
+                />
+              )}
+              <Icon size={19} strokeWidth={isSelected ? 2.2 : 1.8} />
               <span>{label}</span>
             </button>
           );

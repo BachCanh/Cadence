@@ -65,3 +65,27 @@ export async function enqueueOutbox(
     listener(input.userId);
   }
 }
+
+export async function restoreSoftDeletedRecord(
+  tableName: 'tasks' | 'time_sessions' | 'tags' | 'recurring_rules',
+  recordId: string,
+  database: CadenceDB,
+): Promise<void> {
+  const nowIso = new Date().toISOString();
+  const table = database[tableName];
+  await database.transaction('rw', table, database.sync_outbox, async () => {
+    const existing = await table.get(recordId);
+    if (!existing) return;
+    await table.update(recordId, {
+      deleted_at: null,
+      updated_at: nowIso,
+    } as never);
+    await enqueueOutbox(database, {
+      userId: existing.user_id,
+      tableName,
+      recordId,
+      operation: 'upsert',
+      updatedAt: nowIso,
+    });
+  });
+}

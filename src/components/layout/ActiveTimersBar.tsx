@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { sessionElapsedSec } from '@/utils/sessionElapsed';
-import { Activity, Check, ChevronDown, ChevronUp, Focus, Pause, SkipForward } from 'lucide-react';
+import {
+  Activity,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Focus,
+  Pause,
+  SkipForward,
+} from 'lucide-react';
 import { formatClock, formatMinutesSeconds, cn } from '@/lib/utils';
 import type {
   PomoRuntimeState,
@@ -40,9 +48,11 @@ export function ActiveTimersBar({
   onOpenStretchEarly,
 }: ActiveTimersBarProps) {
   const [expanded, setExpanded] = useState(false);
+
   useEffect(() => {
     if (pomoBreakStates.length > 0) setExpanded(true);
   }, [pomoBreakStates.length]);
+
   const stretchIntervalMin = settings?.stretch_interval_min ?? 60;
   const stretchIntervalSec = stretchIntervalMin * 60;
 
@@ -74,6 +84,7 @@ export function ActiveTimersBar({
     stretchState?.status === 'prompting' ||
     stretchState?.status === 'resting' ||
     stretchState?.status === 'ready_to_resume';
+
   const hideOnMobile =
     activeSessions.length === 0 &&
     pomoBreakStates.length === 0 &&
@@ -83,15 +94,109 @@ export function ActiveTimersBar({
     return null;
   }
 
+  const primarySession = activeSessions[0];
+  const primaryTask = primarySession ? tasksById.get(primarySession.task_id) : undefined;
+  const primaryTotalElapsed = primarySession
+    ? (closedElapsedByTaskId.get(primarySession.task_id) ?? 0) +
+      sessionElapsedSec(primarySession, nowMs)
+    : 0;
+  const primaryBreak = !primarySession ? pomoBreakStates[0] : undefined;
+  const primaryBreakTask = primaryBreak ? tasksById.get(primaryBreak.task_id) : undefined;
+  const primaryBreakRemaining = primaryBreak
+    ? Math.max(
+        0,
+        primaryBreak.phase_target_sec -
+          Math.max(0, Math.floor((nowMs - Date.parse(primaryBreak.phase_started_at)) / 1000)),
+      )
+    : 0;
+  const totalRunningCount = activeSessions.length + pomoBreakStates.length;
+
   return (
-    <div className={cn('active-timers fixed z-30 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]', hideOnMobile && 'hidden lg:block')}>
-      <div className="active-timers-shell flex items-center gap-2.5 p-2 rounded-xl border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur-md shadow-lg overflow-x-auto">
-        <button type="button" className="timer-summary lg:hidden" aria-expanded={expanded} aria-controls="active-timer-list" onClick={() => setExpanded(value => !value)}>
-          <Activity size={16} />
-          <span>{activeSessions.length} đang chạy{pomoBreakStates.length > 0 ? ` · ${pomoBreakStates.length} đang nghỉ` : ''}</span>
-          {expanded ? <ChevronDown size={16} aria-hidden="true" /> : <ChevronUp size={16} aria-hidden="true" />}
-        </button>
-        <div id="active-timer-list" className={cn('timer-list flex items-center gap-2.5 flex-1 min-w-0 overflow-x-auto', expanded && 'timer-list-expanded')}>
+    <div
+      className={cn(
+        'fixed z-30 bottom-[calc(4.35rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]',
+        hideOnMobile && 'hidden lg:block',
+      )}
+    >
+      <div className="relative flex items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_8px_24px_rgba(14,13,11,0.16)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
+        {/* Mobile Collapsed Summary Bar */}
+        <div className="lg:hidden flex items-center gap-1 flex-1 min-w-0">
+          {primarySession ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenFocus(primarySession.task_id)}
+                className="min-h-11 flex-1 min-w-0 flex items-center gap-2 px-2.5 rounded-xl text-left hover:bg-[var(--surface-2)] transition-colors"
+              >
+                <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse shrink-0" />
+                <span className="text-xs font-medium truncate text-[var(--text)]">
+                  {primaryTask?.title ?? 'Đang chạy'}
+                </span>
+                <span className="ml-auto text-xs font-semibold text-[var(--primary)] tabnums shrink-0">
+                  {formatClock(primaryTotalElapsed)}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Tạm dừng đồng hồ"
+                onClick={() => onPauseTask(primarySession.task_id)}
+                className="min-h-11 min-w-11 rounded-xl grid place-items-center bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] shrink-0 active:scale-[0.97]"
+              >
+                <Pause size={16} />
+              </button>
+            </>
+          ) : primaryBreak ? (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls="active-timer-list"
+              onClick={() => setExpanded((v) => !v)}
+              className="min-h-11 flex-1 min-w-0 flex items-center gap-2 px-2.5 rounded-xl text-left"
+            >
+              <span className="w-2 h-2 rounded-full bg-[var(--green)] shrink-0" />
+              <span className="text-xs font-medium truncate text-[var(--green)]">
+                {primaryBreakTask?.title ?? 'Nghỉ Pomodoro'}
+              </span>
+              <span className="ml-auto text-xs font-semibold text-[var(--green)] tabnums shrink-0">
+                {formatMinutesSeconds(primaryBreakRemaining)}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenStretchEarly}
+              className="min-h-11 flex-1 min-w-0 flex items-center gap-2 px-2.5 rounded-xl text-left text-xs text-[var(--muted-text)]"
+            >
+              <Activity size={15} className="text-[var(--green)] shrink-0" />
+              <span className="truncate">Thời gian ngồi liên tục</span>
+            </button>
+          )}
+
+          {totalRunningCount > 1 || pomoBreakStates.length > 0 ? (
+            <button
+              type="button"
+              aria-label={expanded ? 'Thu gọn danh sách đồng hồ' : 'Mở danh sách đồng hồ'}
+              aria-expanded={expanded}
+              aria-controls="active-timer-list"
+              onClick={() => setExpanded((v) => !v)}
+              className="min-h-11 min-w-11 px-2 rounded-xl flex items-center justify-center gap-1 border border-[var(--border)] bg-[var(--surface-2)] text-xs font-semibold text-[var(--text)] shrink-0"
+            >
+              {totalRunningCount > 1 && <span className="tabnums">+{totalRunningCount - 1}</span>}
+              {expanded ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+            </button>
+          ) : null}
+        </div>
+
+        {/* Desktop inline list + Mobile expanded popover */}
+        <div
+          id="active-timer-list"
+          className={cn(
+            'lg:flex items-center gap-2.5 flex-1 min-w-0 overflow-x-auto',
+            expanded
+              ? 'flex flex-col items-stretch absolute bottom-[calc(100%+8px)] left-0 right-0 max-h-[min(50dvh,340px)] overflow-y-auto p-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_12px_32px_rgba(14,13,11,0.2)] dark:shadow-[0_14px_36px_rgba(0,0,0,0.55)] lg:static lg:flex-row lg:p-0 lg:border-0 lg:shadow-none lg:max-h-none'
+              : 'hidden',
+          )}
+        >
           {activeSessions.map((session) => {
             const task = tasksById.get(session.task_id);
             const activeSec = sessionElapsedSec(session, nowMs);
@@ -99,39 +204,39 @@ export function ActiveTimersBar({
               (closedElapsedByTaskId.get(session.task_id) ?? 0) + activeSec;
             const modeBadge =
               session.mode === 'pomodoro' && session.pomo_state
-                ? `Pomo Work #${session.pomo_state.cycle}`
-                : 'Stopwatch';
+                ? `Pomodoro #${session.pomo_state.cycle}`
+                : 'Bấm giờ';
 
             return (
               <div
                 key={session.id}
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--surface-2)] border border-[var(--border)] shrink-0"
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] shrink-0"
               >
-                <span className="w-2 h-2 rounded-full bg-[var(--indigo)] animate-pulse shrink-0" />
-                <span className="text-xs font-medium max-w-[110px] sm:max-w-[150px] truncate">
-                  {task?.title ?? 'Task'}
+                <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse shrink-0" />
+                <span className="text-xs font-medium flex-1 min-w-0 lg:flex-initial lg:max-w-[150px] truncate">
+                  {task?.title ?? 'Việc đang làm'}
                 </span>
-                <span className="hidden sm:inline-block text-[10px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-text)]">
+                <span className="hidden sm:inline-block text-[11px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-text)] shrink-0">
                   {modeBadge}
                 </span>
-                <strong className="text-xs font-semibold text-[var(--indigo)] tabnums">
+                <strong className="text-xs font-semibold text-[var(--primary)] tabnums shrink-0">
                   {formatClock(totalElapsed)}
                 </strong>
                 <button
                   type="button"
-                  aria-label="Pause timer"
+                  aria-label="Tạm dừng đồng hồ"
                   onClick={() => onPauseTask(session.task_id)}
-                  className="w-6 h-6 rounded grid place-items-center border border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)] hover:text-[var(--text)]"
+                  className="min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 rounded-lg grid place-items-center border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--primary)] shrink-0"
                 >
-                  <Pause size={12} />
+                  <Pause size={14} />
                 </button>
                 <button
                   type="button"
-                  aria-label="Open focus mode"
+                  aria-label="Mở chế độ tập trung"
                   onClick={() => onOpenFocus(session.task_id)}
-                  className="w-6 h-6 rounded grid place-items-center text-[var(--muted-text)] hover:text-[var(--indigo)]"
+                  className="min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 rounded-lg grid place-items-center text-[var(--muted-text)] hover:text-[var(--primary)] shrink-0"
                 >
-                  <Focus size={13} />
+                  <Focus size={15} />
                 </button>
               </div>
             );
@@ -145,15 +250,15 @@ export function ActiveTimersBar({
             );
             const remaining = Math.max(0, pomo.phase_target_sec - elapsedBreak);
             const label =
-              pomo.phase === 'long_break' ? 'Long Break' : 'Short Break';
+              pomo.phase === 'long_break' ? 'Nghỉ dài' : 'Nghỉ ngắn';
 
             return (
               <div
                 key={`break-${pomo.task_id}`}
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--green)]/10 border border-[var(--green)]/30 shrink-0"
+                className="flex flex-wrap lg:flex-nowrap items-center gap-2 px-3 py-2 lg:py-1.5 rounded-xl bg-[var(--green)]/10 border border-[var(--green)]/30 shrink-0"
               >
-                <span className="text-[11px] font-medium text-[var(--green)] truncate max-w-[100px]">
-                  {task?.title ?? 'Task'} · {label}
+                <span className="text-xs font-medium text-[var(--green)] truncate flex-1 min-w-[120px] lg:max-w-[140px]">
+                  {task?.title ?? 'Pomodoro'} · {label}
                 </span>
                 <strong className="text-xs font-semibold text-[var(--green)] tabnums">
                   {formatMinutesSeconds(remaining)}
@@ -161,20 +266,21 @@ export function ActiveTimersBar({
                 <button
                   type="button"
                   onClick={() => onSkipPomodoroBreak(pomo.task_id)}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] border border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)] hover:text-[var(--text)]"
+                  className="inline-flex items-center gap-1.5 min-h-10 lg:min-h-7 px-3 lg:px-2 rounded-lg text-xs border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--primary)]"
                 >
-                  <SkipForward size={11} />
-                  Bỏ qua nghỉ
+                  <SkipForward size={13} />
+                  <span>Bỏ qua nghỉ</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={remaining > 0}
-                  onClick={() => onCompletePomodoroBreak(pomo.task_id)}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-[var(--green)] text-white"
-                >
-                  <Check size={11} />
-                  Hoàn tất nghỉ
-                </button>
+                {remaining === 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onCompletePomodoroBreak(pomo.task_id)}
+                    className="inline-flex items-center gap-1.5 min-h-10 lg:min-h-7 px-3 lg:px-2.5 rounded-lg text-xs font-semibold bg-[var(--green)] text-[var(--green-ink)]"
+                  >
+                    <Check size={13} />
+                    <span>Hoàn tất nghỉ</span>
+                  </button>
+                )}
               </div>
             );
           })}
@@ -185,19 +291,19 @@ export function ActiveTimersBar({
           type="button"
           onClick={onOpenStretchEarly}
           className={cn(
-            'ml-auto h-8 px-2.5 rounded-lg border flex items-center gap-1.5 text-xs shrink-0 transition-colors',
+            'lg:ml-auto min-h-11 lg:min-h-8 px-2.5 rounded-xl border flex items-center gap-1.5 text-xs shrink-0 transition-colors',
             isStretchNearOrDue
-              ? 'border-[var(--amber)] bg-[var(--amber)]/10 text-[var(--amber)]'
+              ? 'border-[var(--amber)] bg-[var(--amber)]/12 text-[var(--amber)]'
               : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted-text)] hover:text-[var(--text)]',
           )}
-          title="Nhắc giãn cơ"
+          title="Nhắc đứng dậy giãn cơ"
         >
           <Activity
             size={14}
             className={isStretchNearOrDue ? 'text-[var(--amber)]' : 'text-[var(--green)]'}
           />
           <span className="tabnums font-medium">
-            {stretchElapsedMin}/{stretchIntervalMin}m
+            {stretchElapsedMin}/{stretchIntervalMin}p
           </span>
         </button>
       </div>
