@@ -8,7 +8,7 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { db } from '@/db/dexie';
 import { listSessionsByTask } from '@/db/repositories/sessionRepo';
@@ -37,6 +37,7 @@ export function FocusModeOverlay({
   onSkipPomodoroBreak,
 }: FocusModeOverlayProps) {
   const [selectedMode, setSelectedMode] = useState<TimerMode>('stopwatch');
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   const task = useLiveQuery(async () => {
     const t = await db.tasks.get(taskId);
@@ -44,13 +45,17 @@ export function FocusModeOverlay({
   }, [taskId, userId]);
 
   const sessions = useLiveQuery(
-    async () => (await listSessionsByTask(taskId, db)).filter(s => s.user_id === userId),
+    async () =>
+      (await listSessionsByTask(taskId, db)).filter((s) => s.user_id === userId),
     [taskId, userId],
     [] as TimeSession[],
   );
 
   const pomoRuntime = useLiveQuery(
-    async () => { const state = await db.pomo_runtime_state.get(taskId); return state?.user_id === userId ? state : undefined; },
+    async () => {
+      const state = await db.pomo_runtime_state.get(taskId);
+      return state?.user_id === userId ? state : undefined;
+    },
     [taskId, userId],
   );
 
@@ -65,6 +70,7 @@ export function FocusModeOverlay({
   }, [activeSession, pomoRuntime]);
 
   useEffect(() => {
+    closeBtnRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -78,11 +84,20 @@ export function FocusModeOverlay({
     return null;
   }
 
+  const isCompleted = task.status === 'completed';
   const closedSec = sessions
     .filter((s) => s.ended_at !== null)
     .reduce((sum, s) => sum + s.duration_sec, 0);
   const liveSec = activeSession ? sessionElapsedSec(activeSession, nowMs) : 0;
   const totalElapsedSec = closedSec + liveSec;
+
+  const targetSec = task.target_duration_sec;
+  const isOvertime =
+    targetSec !== null && (task.is_overtime || totalElapsedSec > targetSec);
+  const overtimeSec =
+    targetSec !== null && totalElapsedSec > targetSec
+      ? totalElapsedSec - targetSec
+      : 0;
 
   const isBreakPhase =
     pomoRuntime &&
@@ -103,8 +118,8 @@ export function FocusModeOverlay({
     ? pomoRuntime.phase_target_sec > 0
       ? 1 - breakRemainingSec / pomoRuntime.phase_target_sec
       : 1
-    : task.target_duration_sec && task.target_duration_sec > 0
-      ? Math.min(1, totalElapsedSec / task.target_duration_sec)
+    : targetSec && targetSec > 0
+      ? Math.min(1, totalElapsedSec / targetSec)
       : activeSession?.pomo_state
         ? Math.min(1, liveSec / activeSession.pomo_state.work_target_sec)
         : 0;
@@ -127,6 +142,20 @@ export function FocusModeOverlay({
         database: db,
       });
     }
+  };
+
+  const handleStartOvertime = async () => {
+    await updateTask(
+      task.id,
+      { status: 'in_progress', completed_at: null, is_overtime: true },
+      db,
+    );
+    await startTimer({
+      taskId: task.id,
+      mode: selectedMode,
+      now: new Date(),
+      database: db,
+    });
   };
 
   const handleCompleteTask = async () => {
@@ -159,50 +188,51 @@ export function FocusModeOverlay({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Focus Mode"
-      className="focus-overlay fixed inset-0 z-50 bg-[var(--canvas)] flex flex-col overflow-y-auto"
+      aria-label="Chế độ tập trung"
+      className="fixed inset-0 z-[65] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[var(--canvas)] flex flex-col overflow-y-auto"
     >
       {/* Header */}
-      <header className="h-14 px-5 flex items-center justify-between border-b border-[var(--border)] shrink-0">
+      <header className="min-h-14 px-4 flex items-center justify-between border-b border-[var(--border)] shrink-0">
         <div className="flex items-center gap-2 font-bold text-sm">
-          <div className="w-6 h-6 rounded-md bg-[var(--indigo)] text-white grid place-items-center">
-            <Activity size={14} />
+          <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center">
+            <Activity size={15} />
           </div>
           <span>Cadence</span>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-semibold tracking-wider text-[var(--faint)] uppercase">
+        <div className="flex items-center gap-2 text-xs font-medium text-[var(--muted-text)]">
           <span
             className={cn(
               'w-2 h-2 rounded-full',
               isBreakPhase
                 ? 'bg-[var(--green)]'
                 : activeSession
-                  ? 'bg-[var(--indigo)] animate-pulse'
+                  ? 'bg-[var(--primary)] animate-pulse'
                   : 'bg-[var(--faint)]',
             )}
           />
           <span>
             {isBreakPhase
               ? pomoRuntime.phase === 'long_break'
-                ? 'Pomodoro · Long Break'
-                : 'Pomodoro · Short Break'
-              : 'Focus Session'}
+                ? 'Pomodoro · Nghỉ dài'
+                : 'Pomodoro · Nghỉ ngắn'
+              : 'Phiên tập trung'}
           </span>
         </div>
 
         <button
+          ref={closeBtnRef}
           type="button"
-          aria-label="Exit focus mode"
+          aria-label="Thoát chế độ tập trung"
           onClick={onClose}
-          className="w-8 h-8 rounded-lg grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
+          className="min-h-11 min-w-11 -mr-2 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
         >
-          <X size={18} />
+          <X size={20} />
         </button>
       </header>
 
       {/* Center Stage */}
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 max-w-lg mx-auto w-full text-center">
+      <div className="flex-1 flex flex-col items-center justify-center px-4 py-6 max-w-lg mx-auto w-full text-center">
         {taskTags.length > 0 && (
           <div className="flex flex-wrap justify-center gap-1.5 mb-3">
             {taskTags.map((tag) => (
@@ -220,7 +250,7 @@ export function FocusModeOverlay({
           </div>
         )}
 
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight break-words max-w-full">
           {task.title}
         </h1>
 
@@ -240,12 +270,18 @@ export function FocusModeOverlay({
               cy="130"
               r="118"
               fill="none"
-              stroke={isBreakPhase ? 'var(--green)' : 'var(--indigo)'}
+              stroke={
+                isBreakPhase
+                  ? 'var(--green)'
+                  : isOvertime
+                    ? 'var(--amber)'
+                    : 'var(--primary)'
+              }
               strokeWidth="4"
               strokeLinecap="round"
               strokeDasharray={ringCircumference}
               strokeDashoffset={strokeDashoffset}
-              className="transition-all duration-500"
+              className="transition-[stroke-dashoffset] duration-300"
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -254,45 +290,50 @@ export function FocusModeOverlay({
                 ? formatMinutesSeconds(breakRemainingSec)
                 : formatClock(totalElapsedSec)}
             </strong>
-            <span className="mt-2 text-[11px] tracking-wider text-[var(--faint)] uppercase tabnums">
+            <span className="mt-2 text-xs text-[var(--muted-text)] tabnums">
               {isBreakPhase
-                ? `Break · Cycle #${pomoRuntime.cycle}`
-                : task.target_duration_sec
-                  ? `Target ${formatClock(task.target_duration_sec)}`
-                  : 'Elapsed Time'}
+                ? `Nghỉ · Chu kỳ #${pomoRuntime.cycle}`
+                : targetSec
+                  ? `Mục tiêu ${formatClock(targetSec)}`
+                  : 'Thời gian đã làm'}
             </span>
+            {!isBreakPhase && isOvertime && overtimeSec > 0 && (
+              <span className="mt-1 text-xs font-semibold text-[var(--amber)] tabnums">
+                +{Math.ceil(overtimeSec / 60)}p làm thêm
+              </span>
+            )}
           </div>
         </div>
 
         {/* Mode Switcher */}
         {!isBreakPhase && (
-          <div className="inline-flex p-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] mb-4">
+          <div className="inline-flex p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] mb-5">
             <button
               type="button"
               onClick={() => void handleSwitchMode('stopwatch')}
               className={cn(
-                'px-3 py-1.5 rounded-md text-xs transition-colors',
+                'min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
                 selectedMode === 'stopwatch'
-                  ? 'bg-[var(--surface-2)] text-[var(--text)] font-medium'
+                  ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
                   : 'text-[var(--muted-text)]',
               )}
             >
-              Stopwatch
+              Bấm giờ
             </button>
             <button
               type="button"
               onClick={() => void handleSwitchMode('pomodoro')}
               className={cn(
-                'px-3 py-1.5 rounded-md text-xs transition-colors',
+                'min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
                 selectedMode === 'pomodoro'
-                  ? 'bg-[var(--surface-2)] text-[var(--text)] font-medium'
+                  ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
                   : 'text-[var(--muted-text)]',
               )}
             >
               Pomodoro
               {activeSession?.pomo_state && (
-                <span className="ml-1.5 text-[10px] text-[var(--indigo)]">
-                  Work #{activeSession.pomo_state.cycle}
+                <span className="ml-1.5 text-[11px] text-[var(--primary)]">
+                  #{activeSession.pomo_state.cycle}
                 </span>
               )}
             </button>
@@ -300,41 +341,50 @@ export function FocusModeOverlay({
         )}
 
         {/* Controls */}
-        <div className="flex flex-wrap items-center justify-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-center gap-3">
           {isBreakPhase ? (
             <>
-              <Button
-                variant="primary"
-                disabled={breakRemainingSec > 0}
-                onClick={() => void onCompletePomodoroBreak(task.id)}
-              >
-                <Check size={15} />
-                <span>Hoàn tất nghỉ</span>
-              </Button>
+              {breakRemainingSec === 0 && (
+                <Button
+                  variant="primary"
+                  onClick={() => void onCompletePomodoroBreak(task.id)}
+                >
+                  <Check size={16} />
+                  <span>Hoàn tất nghỉ</span>
+                </Button>
+              )}
               <Button
                 variant="outline"
                 onClick={() => void onSkipPomodoroBreak(task.id)}
               >
-                <SkipForward size={15} />
+                <SkipForward size={16} />
                 <span>Bỏ qua nghỉ</span>
               </Button>
             </>
+          ) : isCompleted ? (
+            <Button
+              variant="primary"
+              onClick={() => void handleStartOvertime()}
+            >
+              <Play size={16} fill="currentColor" />
+              <span>Làm thêm (Overtime)</span>
+            </Button>
           ) : (
             <>
               <Button
                 variant="primary"
-                className="min-w-[124px]"
+                className="min-w-[140px]"
                 onClick={() => void handleTogglePlay()}
               >
                 {activeSession ? (
                   <>
-                    <Pause size={15} fill="currentColor" />
-                    <span>Pause</span>
+                    <Pause size={16} fill="currentColor" />
+                    <span>Tạm dừng</span>
                   </>
                 ) : (
                   <>
-                    <Play size={15} fill="currentColor" />
-                    <span>{totalElapsedSec > 0 ? 'Resume' : 'Start'}</span>
+                    <Play size={16} fill="currentColor" />
+                    <span>{totalElapsedSec > 0 ? 'Tiếp tục' : 'Bắt đầu'}</span>
                   </>
                 )}
               </Button>
@@ -342,7 +392,7 @@ export function FocusModeOverlay({
                 variant="outline"
                 onClick={() => void handleCompleteTask()}
               >
-                <Check size={15} />
+                <Check size={16} />
                 <span>Hoàn thành</span>
               </Button>
             </>
@@ -352,8 +402,8 @@ export function FocusModeOverlay({
         {/* Subtask Checklist */}
         {task.subtasks.length > 0 && (
           <div className="w-full max-w-xs mt-7 text-left">
-            <div className="flex items-center justify-between text-[10px] font-bold tracking-wider text-[var(--faint)] uppercase mb-2">
-              <span>Subtasks</span>
+            <div className="flex items-center justify-between text-xs font-semibold text-[var(--muted-text)] mb-2">
+              <span>Việc nhỏ</span>
               <span className="tabnums">
                 {task.subtasks.filter((s) => s.completed).length}/
                 {task.subtasks.length}
@@ -365,17 +415,17 @@ export function FocusModeOverlay({
                   key={sub.id}
                   type="button"
                   onClick={() => void toggleSubtask(task.id, sub.id, db)}
-                  className="w-full flex items-center gap-2.5 py-1.5 px-2 rounded-lg hover:bg-[var(--surface)] text-xs text-left"
+                  className="w-full min-h-11 flex items-center gap-3 py-1.5 px-2.5 rounded-xl hover:bg-[var(--surface)] text-xs text-left"
                 >
                   <span
                     className={cn(
-                      'w-4 h-4 rounded border grid place-items-center shrink-0',
+                      'w-5 h-5 rounded-md border grid place-items-center shrink-0',
                       sub.completed
-                        ? 'bg-[var(--green)] border-[var(--green)] text-white'
+                        ? 'bg-[var(--green)] border-[var(--green)] text-[var(--green-ink)]'
                         : 'border-[var(--faint)]',
                     )}
                   >
-                    {sub.completed && <Check size={10} />}
+                    {sub.completed && <Check size={12} strokeWidth={2.5} />}
                   </span>
                   <span
                     className={cn(
@@ -394,10 +444,10 @@ export function FocusModeOverlay({
         <button
           type="button"
           onClick={onClose}
-          className="mt-7 inline-flex items-center gap-2 text-xs text-[var(--faint)] hover:text-[var(--text)]"
+          className="mt-6 min-h-11 px-4 rounded-xl inline-flex items-center gap-2 text-xs text-[var(--muted-text)] hover:text-[var(--text)]"
         >
-          <span>Thoát Focus Mode</span>
-          <kbd className="hidden lg:inline-flex px-1.5 py-0.5 rounded border border-[var(--border)] text-[10px]">
+          <span>Thoát chế độ tập trung</span>
+          <kbd className="hidden lg:inline-flex px-1.5 py-0.5 rounded border border-[var(--border)] text-[11px]">
             Esc
           </kbd>
         </button>
