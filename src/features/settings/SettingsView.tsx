@@ -7,19 +7,21 @@ import {
   AudioLines,
   Bell,
   CalendarDays,
+  ChevronDown,
   Download,
-  Plus,
   Pencil,
+  Plus,
   Tag as TagIcon,
   Timer,
   Trash2,
   UserRound,
   X,
 } from 'lucide-react';
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useAuthSync } from '@/contexts/AuthSyncContext';
 import { db } from '@/db/dexie';
+import { restoreSoftDeletedRecord } from '@/db/repositories/outbox';
 import {
   createRecurringRule,
   listRecurringRules,
@@ -37,6 +39,7 @@ import {
   validateBackupJson,
   type ImportMode,
 } from '@/engines/backupEngine';
+import type { ToastAction } from '@/hooks/useRuntimeTicker';
 import { cn } from '@/lib/utils';
 import type {
   Priority,
@@ -57,7 +60,7 @@ export interface SettingsViewProps {
   logicalDate: string;
   settings: UserSettings;
   tags: Tag[];
-  onNotify: (message: string) => void;
+  onNotify: (message: string, action?: ToastAction) => void;
 }
 
 const WEEKDAY_LABELS: ReadonlyArray<{ day: number; label: string }> = [
@@ -69,6 +72,13 @@ const WEEKDAY_LABELS: ReadonlyArray<{ day: number; label: string }> = [
   { day: 6, label: 'T7' },
   { day: 7, label: 'CN' },
 ];
+
+const NOTIF_PERM_LABELS: Record<string, string> = {
+  granted: 'Đã cấp quyền',
+  denied: 'Đã chặn',
+  default: 'Chưa hỏi',
+  unsupported: 'Không hỗ trợ',
+};
 
 function triggerDownload(content: string, filename: string, mime: string): void {
   const blob = new Blob([content], { type: mime });
@@ -96,22 +106,167 @@ function ToggleSwitch({
       aria-label={label}
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className={cn(
-        'w-9 h-5 rounded-full p-0.5 transition-colors border shrink-0',
-        checked
-          ? 'bg-[var(--indigo)] border-[var(--indigo)]'
-          : 'bg-[var(--surface-2)] border-[var(--border)]',
-      )}
+      className="min-h-11 min-w-11 grid place-items-center -mr-1.5 shrink-0"
     >
       <span
         className={cn(
-          'block w-3.5 h-3.5 rounded-full bg-white transition-transform',
-          checked && 'translate-x-4',
+          'w-10 h-6 rounded-full p-0.5 transition-colors border flex items-center',
+          checked
+            ? 'bg-[var(--primary)] border-[var(--primary)]'
+            : 'bg-[var(--surface-2)] border-[var(--border)]',
         )}
-      />
+      >
+        <span
+          className={cn(
+            'block w-4 h-4 rounded-full bg-white transition-transform shadow-xs',
+            checked && 'translate-x-4',
+          )}
+        />
+      </span>
     </button>
   );
 }
+
+function NumericSettingInput({
+  id,
+  label,
+  value,
+  min,
+  max,
+  onCommit,
+  className,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onCommit: (next: number) => void;
+  className?: string;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const parsed = Number(draft.trim());
+    if (!draft.trim() || Number.isNaN(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+    const clamped = Math.min(max, Math.max(min, Math.trunc(parsed)));
+    setDraft(String(clamped));
+    if (clamped !== value) {
+      onCommit(clamped);
+    }
+  };
+
+  return (
+    <div className={className}>
+      <label
+        htmlFor={id}
+        className="block text-xs font-medium text-[var(--muted-text)] mb-1"
+      >
+        {label}
+      </label>
+      <input
+        id={id}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.currentTarget.blur();
+          }
+        }}
+        className="w-full min-h-11 lg:min-h-8 px-3 lg:px-2.5 rounded-xl lg:rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] tabnums"
+      />
+    </div>
+  );
+}
+
+function SettingsSection({
+  id,
+  icon,
+  title,
+  subtitle,
+  isOpen,
+  onToggle,
+  children,
+}: {
+  id?: string;
+  icon: ReactNode;
+  title: string;
+  subtitle: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      className="rounded-2xl lg:rounded-none border lg:border-0 lg:border-t border-[var(--border)] bg-[var(--surface)] lg:bg-transparent lg:grid lg:grid-cols-[220px_1fr] lg:gap-4 lg:py-5 overflow-hidden"
+    >
+      {/* Mobile Accordion Header */}
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        onClick={onToggle}
+        className="lg:hidden w-full min-h-14 px-4 py-3 flex items-center gap-3 text-left hover:bg-[var(--surface-2)]/50 transition-colors"
+      >
+        <div className="w-9 h-9 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] grid place-items-center text-[var(--primary)] shrink-0">
+          {icon}
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <p className="text-xs text-[var(--muted-text)] truncate">{subtitle}</p>
+        </div>
+        <ChevronDown
+          size={18}
+          className={cn(
+            'text-[var(--muted-text)] transition-transform duration-150 shrink-0',
+            isOpen && 'rotate-180',
+          )}
+        />
+      </button>
+
+      {/* Desktop Column Header */}
+      <div className="hidden lg:flex items-start gap-2.5">
+        <div className="w-7 h-7 rounded-md border border-[var(--border)] grid place-items-center text-[var(--muted-text)] shrink-0">
+          {icon}
+        </div>
+        <div>
+          <h2 className="text-xs font-semibold">{title}</h2>
+          <p className="text-[11px] text-[var(--muted-text)] mt-0.5">{subtitle}</p>
+        </div>
+      </div>
+
+      {/* Content (collapsible on mobile, always visible on lg) */}
+      <div
+        className={cn(
+          'px-4 pb-4 pt-2 border-t border-[var(--border)] lg:border-0 lg:p-0',
+          isOpen ? 'block' : 'hidden lg:block',
+        )}
+      >
+        {children}
+      </div>
+    </section>
+  );
+}
+
+type SectionKey =
+  | 'account'
+  | 'workday'
+  | 'alerts'
+  | 'stretch'
+  | 'tags'
+  | 'backup';
 
 export function SettingsView({
   userId,
@@ -120,6 +275,20 @@ export function SettingsView({
   tags,
   onNotify,
 }: SettingsViewProps) {
+  const [openSections, setOpenSections] = useState<Set<SectionKey>>(
+    () => new Set(['workday']),
+  );
+  const [showRuleForm, setShowRuleForm] = useState(false);
+
+  const toggleSection = (key: SectionKey) => {
+    setOpenSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   const [notifPerm, setNotifPerm] = useState(() => getNotificationPermission());
   const {
     user,
@@ -145,10 +314,10 @@ export function SettingsView({
 
   // Tag creator
   const [newTagName, setNewTagName] = useState('');
-  const [newTagColor, setNewTagColor] = useState('#6366F1');
+  const [newTagColor, setNewTagColor] = useState('#c2410c');
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
   const [tagNameDraft, setTagNameDraft] = useState('');
-  const [tagColorDraft, setTagColorDraft] = useState('#6366F1');
+  const [tagColorDraft, setTagColorDraft] = useState('#c2410c');
 
   // Recurring Rule creator
   const [ruleTitle, setRuleTitle] = useState('');
@@ -170,6 +339,15 @@ export function SettingsView({
   const [pendingImportData, setPendingImportData] = useState<unknown>(null);
   const [pendingFileName, setPendingFileName] = useState('');
 
+  useEffect(() => {
+    if (!importModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setImportModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [importModalOpen]);
+
   const recurringRules = useLiveQuery(
     () => listRecurringRules(userId, db),
     [userId],
@@ -184,14 +362,21 @@ export function SettingsView({
     for (const [key, [min, max]] of Object.entries(SETTINGS_NUMBER_LIMITS)) {
       const value = (patch as Record<string, unknown>)[key];
       if (value === undefined) continue;
-      const next = typeof value === 'number' && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : min;
+      const next =
+        typeof value === 'number' && Number.isFinite(value)
+          ? Math.min(max, Math.max(min, Math.trunc(value)))
+          : min;
       (normalized as Record<string, unknown>)[key] = next;
       adjusted ||= next !== value;
     }
     try {
       await updateUserSettings(userId, normalized, db);
       if (adjusted) onNotify('Giá trị đã được điều chỉnh về khoảng hợp lệ');
-    } catch (error) { onNotify(error instanceof Error ? error.message : 'Cài đặt không hợp lệ'); }
+    } catch (error) {
+      onNotify(
+        error instanceof Error ? error.message : 'Cài đặt không hợp lệ',
+      );
+    }
   };
 
   // --- Stretch Checklist helpers ---
@@ -232,7 +417,17 @@ export function SettingsView({
     if (!name) return;
     await createTag(userId, { name, color: newTagColor }, db);
     setNewTagName('');
-    onNotify(`Đã thêm tag #${name}`);
+    onNotify(`Đã thêm nhãn #${name}`);
+  };
+
+  const handleDeleteTag = async (tag: Tag) => {
+    await softDeleteTag(tag.id, db);
+    onNotify(`Đã xóa nhãn #${tag.name}`, {
+      label: 'Hoàn tác',
+      onClick: async () => {
+        await restoreSoftDeletedRecord('tags', tag.id, db);
+      },
+    });
   };
 
   // --- Recurring Rules CRUD ---
@@ -273,7 +468,18 @@ export function SettingsView({
     setRuleTime('');
     setRuleIsDeadline(false);
     setRuleTagIds([]);
+    setShowRuleForm(false);
     onNotify(`Đã tạo quy tắc lặp "${title}"`);
+  };
+
+  const handleDeleteRule = async (rule: RecurringRule) => {
+    await softDeleteRecurringRule(rule.id, db);
+    onNotify(`Đã xóa quy tắc "${rule.title}"`, {
+      label: 'Hoàn tác',
+      onClick: async () => {
+        await restoreSoftDeletedRecord('recurring_rules', rule.id, db);
+      },
+    });
   };
 
   // --- Backup / Restore ---
@@ -300,7 +506,7 @@ export function SettingsView({
         'text/csv;charset=utf-8',
       );
     }
-    onNotify('Đã xuất file CSV (UTF-8 BOM)');
+    onNotify('Đã xuất file CSV');
   };
 
   const handleExportJson = async () => {
@@ -310,7 +516,7 @@ export function SettingsView({
       `cadence-backup-${logicalDate}.json`,
       'application/json',
     );
-    onNotify('Đã xuất file JSON backup');
+    onNotify('Đã xuất file sao lưu JSON');
   };
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -333,66 +539,53 @@ export function SettingsView({
     try {
       await importBackupJson(userId, pendingImportData, importMode, db);
     } catch (error) {
-      onNotify(`Import thất bại: ${error instanceof Error ? error.message : 'Không thể khôi phục dữ liệu'}`);
+      onNotify(
+        `Khôi phục thất bại: ${error instanceof Error ? error.message : 'Không thể khôi phục dữ liệu'}`,
+      );
       return;
     }
     setImportModalOpen(false);
     setPendingImportData(null);
     onNotify(
       importMode === 'merge'
-        ? 'Đã gộp dữ liệu backup thành công'
-        : 'Đã ghi đè toàn bộ dữ liệu từ backup',
+        ? 'Đã gộp dữ liệu sao lưu thành công'
+        : 'Đã thay thế toàn bộ dữ liệu từ bản sao lưu',
     );
   };
 
   return (
-    <div className="settings-view space-y-2">
-      <div className="mb-6">
-        <div className="text-[10px] font-bold tracking-widest text-[var(--faint)] uppercase">
-          Preferences
-        </div>
-        <h1 className="text-3xl font-bold tracking-tight mt-1.5 mb-2">
-          Settings<span className="text-[var(--indigo)]">.</span>
+    <div className="space-y-3 lg:space-y-1">
+      <div className="mb-5">
+        <h1 className="text-[26px] lg:text-3xl font-bold tracking-tight leading-tight">
+          Cài đặt
         </h1>
-        <p className="text-xs text-[var(--muted-text)]">
+        <p className="text-xs text-[var(--muted-text)] mt-1">
           Tùy chỉnh nhịp làm việc, Pomodoro, nhắc giãn cơ và sao lưu dữ liệu.
         </p>
       </div>
 
       {/* 1. Account & Cloud Sync */}
-      <section className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-4 py-5 border-t border-[var(--border)]">
-        <div className="flex items-start gap-2.5">
-          <div className="w-7 h-7 rounded-md border border-[var(--border)] grid place-items-center text-[var(--muted-text)] shrink-0">
-            <UserRound size={15} />
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold">Account &amp; Cloud Sync</h3>
-            <p className="text-[11px] text-[var(--faint)] mt-0.5">
-              Đồng bộ đa thiết bị qua Supabase Cloud
-            </p>
-          </div>
-        </div>
-
+      <SettingsSection
+        icon={<UserRound size={16} />}
+        title="Tài khoản & Đồng bộ"
+        subtitle="Sao lưu đám mây giữa điện thoại và máy tính"
+        isOpen={openSections.has('account')}
+        onToggle={() => toggleSection('account')}
+      >
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-3">
           {!isSupabaseConfigured ? (
-            <>
-              <div>
-                <div className="text-xs font-semibold">Guest · Local</div>
-                <div className="text-[11px] text-[var(--muted-text)] mt-0.5">
-                  Chưa cấu hình biến môi trường Supabase (
-                  <code>VITE_SUPABASE_URL</code>,{' '}
-                  <code>VITE_SUPABASE_ANON_KEY</code>). Ứng dụng đang chạy
-                  offline-first hoàn toàn trên IndexedDB.
-                </div>
+            <div>
+              <div className="text-xs font-semibold">Chế độ khách · Trên máy</div>
+              <div className="text-xs text-[var(--muted-text)] mt-0.5">
+                Dữ liệu hiện lưu hoàn toàn trên thiết bị này để dùng ngoại tuyến tức thì.
               </div>
-            </>
+            </div>
           ) : isGuest ? (
             <>
               <div>
-                <div className="text-xs font-semibold">Guest · Local</div>
-                <div className="text-[11px] text-[var(--muted-text)] mt-0.5">
-                  Dữ liệu hiện lưu cục bộ trên IndexedDB và sẽ tự động gộp vào
-                  tài khoản của bạn khi đăng nhập.
+                <div className="text-xs font-semibold">Chế độ khách · Trên máy</div>
+                <div className="text-xs text-[var(--muted-text)] mt-0.5">
+                  Dữ liệu đang lưu trên máy và sẽ tự động gộp vào tài khoản khi bạn đăng nhập.
                 </div>
               </div>
 
@@ -418,7 +611,7 @@ export function SettingsView({
                     }
                   }}
                 >
-                  Sign in with Google
+                  Đăng nhập với Google
                 </Button>
               </div>
 
@@ -426,17 +619,19 @@ export function SettingsView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="email"
+                    aria-label="Email đăng nhập"
                     value={authEmail}
                     onChange={(e) => setAuthEmail(e.target.value)}
                     placeholder="Email..."
-                    className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
+                    className="min-h-11 lg:min-h-8 px-3 lg:px-2.5 rounded-xl lg:rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
                   />
                   <input
                     type="password"
+                    aria-label="Mật khẩu"
                     value={authPassword}
                     onChange={(e) => setAuthPassword(e.target.value)}
                     placeholder="Mật khẩu..."
-                    className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
+                    className="min-h-11 lg:min-h-8 px-3 lg:px-2.5 rounded-xl lg:rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
                   />
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -472,7 +667,7 @@ export function SettingsView({
                         setAuthMessage(error.message);
                       } else {
                         setAuthMessage(
-                          'Đã đăng ký! Kiểm tra email xác nhận (nếu bật).',
+                          'Đã đăng ký! Kiểm tra hộp thư xác nhận (nếu có).',
                         );
                       }
                       setAuthBusy(false);
@@ -482,83 +677,89 @@ export function SettingsView({
                   </Button>
                 </div>
                 {authMessage && (
-                  <p className="text-[11px] text-[var(--amber)]">{authMessage}</p>
+                  <p className="text-xs text-[var(--amber)]">{authMessage}</p>
                 )}
               </div>
             </>
           ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-xs font-semibold">
-                    {user?.email ?? user?.id}
-                  </div>
-                  <div className="text-[11px] text-[var(--muted-text)] mt-0.5">
-                    Trạng thái:{' '}
-                    <strong className="capitalize">{syncStatus}</strong>
-                    {lastSyncedAt &&
-                      ` · Lần cuối: ${new Date(lastSyncedAt).toLocaleTimeString()}`}
-                  </div>
-                  {syncError && (
-                    <div className="text-[11px] text-[var(--rose)] mt-0.5">
-                      {syncError}
-                    </div>
-                  )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-semibold">
+                  {user?.email ?? user?.id}
                 </div>
-
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={syncStatus === 'syncing'}
-                    onClick={() => void syncNow()}
-                  >
-                    {syncStatus === 'syncing' ? 'Đang đồng bộ...' : 'Sync Now'}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => void signOut()}
-                  >
-                    Sign Out
-                  </Button>
+                <div className="text-xs text-[var(--muted-text)] mt-0.5">
+                  Trạng thái:{' '}
+                  <strong>
+                    {syncStatus === 'syncing'
+                      ? 'Đang đồng bộ'
+                      : syncStatus === 'error'
+                        ? 'Lỗi đồng bộ'
+                        : syncStatus === 'offline'
+                          ? 'Ngoại tuyến'
+                          : 'Đã đồng bộ'}
+                  </strong>
+                  {lastSyncedAt &&
+                    ` · Lần cuối: ${new Date(lastSyncedAt).toLocaleTimeString('vi-VN')}`}
                 </div>
+                {syncError && (
+                  <div className="text-xs text-[var(--rose)] mt-0.5">
+                    {syncError}
+                  </div>
+                )}
               </div>
-            </>
+
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={syncStatus === 'syncing'}
+                  onClick={() => void syncNow()}
+                >
+                  {syncStatus === 'syncing' ? 'Đang đồng bộ...' : 'Đồng bộ ngay'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void signOut()}
+                >
+                  Đăng xuất
+                </Button>
+              </div>
+            </div>
           )}
         </div>
-      </section>
+      </SettingsSection>
 
       {/* 2. Workday & Pomodoro */}
-      <section className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-4 py-5 border-t border-[var(--border)]">
-        <div className="flex items-start gap-2.5">
-          <div className="w-7 h-7 rounded-md border border-[var(--border)] grid place-items-center text-[var(--muted-text)] shrink-0">
-            <Timer size={15} />
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold">Workday &amp; Pomodoro</h3>
-            <p className="text-[11px] text-[var(--faint)] mt-0.5">
-              Mốc qua ngày, chu kỳ Pomodoro và ngưỡng Streak
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-3">
+      <SettingsSection
+        icon={<Timer size={16} />}
+        title="Ngày làm việc & Pomodoro"
+        subtitle="Mốc qua ngày, chu kỳ tập trung và ngưỡng chuỗi"
+        isOpen={openSections.has('workday')}
+        onToggle={() => toggleSection('workday')}
+      >
+        <div className="space-y-4">
           <div className="flex items-center justify-between gap-3 py-1">
             <div>
-              <div className="text-xs font-medium">Logical day cutoff</div>
-              <div className="text-[11px] text-[var(--faint)]">
-                Giờ chuyển sang ngày làm việc mới
+              <label
+                htmlFor="settings-day-cutoff"
+                className="text-xs font-medium block"
+              >
+                Mốc chuyển ngày mới
+              </label>
+              <div className="text-xs text-[var(--muted-text)]">
+                Hữu ích nếu bạn thường làm việc quá nửa đêm
               </div>
             </div>
             <select
+              id="settings-day-cutoff"
               value={settings.day_cutoff_minutes}
               onChange={(e) =>
                 void patchSettings({
                   day_cutoff_minutes: Number(e.target.value),
                 })
               }
-              className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs tabnums"
+              className="min-h-11 lg:min-h-8 px-3 rounded-xl lg:rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs tabnums"
             >
               {[0, 60, 120, 180, 240, 300].map((m) => (
                 <option key={m} value={m}>
@@ -571,40 +772,39 @@ export function SettingsView({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {(
               [
-                ['pomo_work_min', 'Work (min)'],
-                ['pomo_short_break_min', 'Short break'],
-                ['pomo_long_break_min', 'Long break'],
-                ['pomo_cycles_before_long', 'Cycles'],
+                ['pomo_work_min', 'Làm việc (phút)'],
+                ['pomo_short_break_min', 'Nghỉ ngắn (phút)'],
+                ['pomo_long_break_min', 'Nghỉ dài (phút)'],
+                ['pomo_cycles_before_long', 'Số chu kỳ'],
               ] as const
             ).map(([key, label]) => (
-              <label key={key} className="block text-[11px] text-[var(--muted-text)]">
-                <span>{label}</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={SETTINGS_NUMBER_LIMITS[key][1]}
-                  step={1}
-                  value={settings[key]}
-                  onChange={(e) =>
-                    void patchSettings({
-                      [key]: Math.max(1, Number(e.target.value) || 1),
-                    })
-                  }
-                  className="mt-1 w-full h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] tabnums"
-                />
-              </label>
+              <NumericSettingInput
+                key={key}
+                id={`settings-${key}`}
+                label={label}
+                value={settings[key]}
+                min={SETTINGS_NUMBER_LIMITS[key][0]}
+                max={SETTINGS_NUMBER_LIMITS[key][1]}
+                onCommit={(next) => void patchSettings({ [key]: next })}
+              />
             ))}
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-1">
             <div>
-              <div className="text-xs font-medium">Ngưỡng giữ Streak</div>
-              <div className="text-[11px] text-[var(--faint)]">
+              <label
+                htmlFor="settings-streak-threshold"
+                className="text-xs font-medium block"
+              >
+                Ngưỡng giữ chuỗi ngày
+              </label>
+              <div className="text-xs text-[var(--muted-text)]">
                 % hoàn thành tối thiểu trong ngày
               </div>
             </div>
             <div className="flex items-center gap-2">
               <input
+                id="settings-streak-threshold"
                 type="range"
                 min={10}
                 max={100}
@@ -615,65 +815,56 @@ export function SettingsView({
                     streak_threshold_pct: Number(e.target.value),
                   })
                 }
-                className="w-24 accent-[var(--indigo)]"
+                className="w-24 accent-[var(--primary)]"
               />
-              <span className="text-xs font-semibold text-[var(--indigo)] tabnums w-9 text-right">
+              <span className="text-xs font-semibold text-[var(--primary)] tabnums w-10 text-right">
                 {settings.streak_threshold_pct}%
               </span>
             </div>
           </div>
         </div>
-      </section>
+      </SettingsSection>
 
       {/* 3. Alerts & Sound */}
-      <section className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-4 py-5 border-t border-[var(--border)]">
-        <div className="flex items-start gap-2.5">
-          <div className="w-7 h-7 rounded-md border border-[var(--border)] grid place-items-center text-[var(--muted-text)] shrink-0">
-            <Bell size={15} />
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold">Alerts &amp; Sound</h3>
-            <p className="text-[11px] text-[var(--faint)] mt-0.5">
-              Thông báo trình duyệt và chuông Web Audio
-            </p>
-          </div>
-        </div>
-
+      <SettingsSection
+        icon={<Bell size={16} />}
+        title="Thông báo & Âm thanh"
+        subtitle="Nhắc việc định kỳ và chuông báo"
+        isOpen={openSections.has('alerts')}
+        onToggle={() => toggleSection('alerts')}
+      >
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs font-medium flex items-center gap-2">
+              <div className="text-xs font-medium flex flex-wrap items-center gap-2">
                 <span>Nhắc việc định kỳ</span>
-                <span className="px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[10px] text-[var(--faint)]">
-                  Permission: {notifPerm}
+                <span className="px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-[11px] text-[var(--muted-text)]">
+                  {NOTIF_PERM_LABELS[notifPerm] ?? notifPerm}
                 </span>
               </div>
-              <div className="text-[11px] text-[var(--faint)]">
-                Không có giờ im lặng · tự tắt khi hoàn thành 100% task ngày
+              <div className="text-xs text-[var(--muted-text)]">
+                Tự tắt khi bạn hoàn thành 100% việc trong ngày
               </div>
             </div>
             <ToggleSwitch
-              label="Toggle periodic alerts"
+              label="Bật tắt nhắc việc định kỳ"
               checked={settings.alert_enabled}
               onChange={(v) => void patchSettings({ alert_enabled: v })}
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs text-[var(--muted-text)]">
-              <span>Chu kỳ nhắc (phút):</span>
-              <input
-                type="number"
-                min={5}
-                value={settings.alert_interval_min}
-                onChange={(e) =>
-                  void patchSettings({
-                    alert_interval_min: Math.max(5, Number(e.target.value) || 60),
-                  })
-                }
-                className="w-16 h-8 px-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] tabnums"
-              />
-            </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <NumericSettingInput
+              id="settings-alert-interval"
+              label="Chu kỳ nhắc (phút)"
+              value={settings.alert_interval_min}
+              min={SETTINGS_NUMBER_LIMITS.alert_interval_min[0]}
+              max={SETTINGS_NUMBER_LIMITS.alert_interval_min[1]}
+              onCommit={(next) =>
+                void patchSettings({ alert_interval_min: next })
+              }
+              className="w-36"
+            />
 
             <Button
               size="sm"
@@ -681,18 +872,18 @@ export function SettingsView({
               onClick={async () => {
                 const perm = await requestNotificationPermission();
                 setNotifPerm(perm);
-                onNotify(`Quyền thông báo: ${perm}`);
+                onNotify(`Quyền thông báo: ${NOTIF_PERM_LABELS[perm] ?? perm}`);
               }}
             >
-              Cấp quyền Notification
+              Cấp quyền thông báo
             </Button>
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-1">
             <div>
               <div className="text-xs font-medium">Âm thanh chuông</div>
-              <div className="text-[11px] text-[var(--faint)]">
-                Phát âm thanh Web Audio khi hoàn thành mục tiêu hoặc giãn cơ
+              <div className="text-xs text-[var(--muted-text)]">
+                Phát chuông khi xong mục tiêu hoặc đến giờ giãn cơ
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -701,43 +892,37 @@ export function SettingsView({
                 variant="outline"
                 onClick={() => playTaskCompleteChime()}
               >
-                <AudioLines size={13} />
-                <span>Test Chime</span>
+                <AudioLines size={14} />
+                <span>Thử chuông</span>
               </Button>
               <ToggleSwitch
-                label="Toggle sound"
+                label="Bật tắt âm thanh chuông"
                 checked={settings.sound_enabled}
                 onChange={(v) => void patchSettings({ sound_enabled: v })}
               />
             </div>
           </div>
         </div>
-      </section>
+      </SettingsSection>
 
       {/* 4. Stretch Break Reminder */}
-      <section className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-4 py-5 border-t border-[var(--border)]">
-        <div className="flex items-start gap-2.5">
-          <div className="w-7 h-7 rounded-md border border-[var(--border)] grid place-items-center text-[var(--muted-text)] shrink-0">
-            <Activity size={15} />
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold">Stretch Break Reminder</h3>
-            <p className="text-[11px] text-[var(--faint)] mt-0.5">
-              Nhắc đứng dậy vận động &amp; checklist cá nhân
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-3">
+      <SettingsSection
+        icon={<Activity size={16} />}
+        title="Nhắc đứng dậy giãn cơ"
+        subtitle="Chu kỳ vận động & danh sách động tác cá nhân"
+        isOpen={openSections.has('stretch')}
+        onToggle={() => toggleSection('stretch')}
+      >
+        <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="text-xs font-medium">Bật nhắc giãn cơ</div>
-              <div className="text-[11px] text-[var(--faint)]">
-                Tính theo Union Time 1x khi có timer đang chạy
+              <div className="text-xs text-[var(--muted-text)]">
+                Chỉ tính thời gian ngồi liên tục khi có đồng hồ chạy
               </div>
             </div>
             <ToggleSwitch
-              label="Toggle stretch reminder"
+              label="Bật tắt nhắc giãn cơ"
               checked={settings.stretch_enabled}
               onChange={(v) => void patchSettings({ stretch_enabled: v })}
             />
@@ -746,45 +931,38 @@ export function SettingsView({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {(
               [
-                ['stretch_interval_min', 'Ngồi (phút)', 1, 240],
-                ['stretch_duration_min', 'Nghỉ (1–10p)', 1, 10],
-                ['stretch_idle_reset_min', 'Idle reset (p)', 1, 60],
-                ['stretch_snooze_min', 'Snooze (p)', 1, 30],
+                ['stretch_interval_min', 'Ngồi (phút)'],
+                ['stretch_duration_min', 'Nghỉ (1–10p)'],
+                ['stretch_idle_reset_min', 'Đặt lại khi dừng (p)'],
+                ['stretch_snooze_min', 'Hoãn (phút)'],
               ] as const
-            ).map(([key, label, min, max]) => (
-              <label key={key} className="block text-[11px] text-[var(--muted-text)]">
-                <span>{label}</span>
-                <input
-                  type="number"
-                  min={min}
-                  max={max}
-                  value={settings[key]}
-                  onChange={(e) => {
-                    const val = Math.min(
-                      max,
-                      Math.max(min, Number(e.target.value) || min),
-                    );
-                    void patchSettings({ [key]: val });
-                  }}
-                  className="mt-1 w-full h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] tabnums"
-                />
-              </label>
+            ).map(([key, label]) => (
+              <NumericSettingInput
+                key={key}
+                id={`settings-${key}`}
+                label={label}
+                value={settings[key]}
+                min={SETTINGS_NUMBER_LIMITS[key][0]}
+                max={SETTINGS_NUMBER_LIMITS[key][1]}
+                onCommit={(next) => void patchSettings({ [key]: next })}
+              />
             ))}
           </div>
 
           {/* Personal Stretch Checklist */}
           <div className="pt-2">
-            <div className="text-xs font-medium mb-2">
-              Personal Stretch Checklist
+            <div className="text-xs font-semibold mb-2">
+              Danh sách động tác giãn cơ
             </div>
-            <div className="space-y-1.5 mb-2">
+            <div className="space-y-1.5 mb-2.5">
               {settings.stretch_checklist.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs"
+                  className="flex items-center gap-1 px-2.5 py-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs"
                 >
                   <input
                     type="text"
+                    aria-label={`Động tác ${idx + 1}`}
                     value={item.text}
                     onChange={(e) => {
                       const next = settings.stretch_checklist.map((x) =>
@@ -792,45 +970,48 @@ export function SettingsView({
                       );
                       void saveChecklist(next);
                     }}
-                    className="flex-1 bg-transparent border-0 outline-none text-xs"
+                    className="flex-1 min-w-0 min-h-10 bg-transparent border-0 outline-none text-xs"
                   />
                   <button
                     type="button"
-                    aria-label="Move up"
+                    aria-label="Di chuyển lên"
                     onClick={() => void handleMoveStretchStep(idx, -1)}
                     disabled={idx === 0}
-                    className="p-1 text-[var(--faint)] hover:text-[var(--text)] disabled:opacity-30"
+                    className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] disabled:opacity-30"
                   >
-                    <ArrowUp size={12} />
+                    <ArrowUp size={15} />
                   </button>
                   <button
                     type="button"
-                    aria-label="Move down"
+                    aria-label="Di chuyển xuống"
                     onClick={() => void handleMoveStretchStep(idx, 1)}
                     disabled={idx === settings.stretch_checklist.length - 1}
-                    className="p-1 text-[var(--faint)] hover:text-[var(--text)] disabled:opacity-30"
+                    className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] disabled:opacity-30"
                   >
-                    <ArrowDown size={12} />
+                    <ArrowDown size={15} />
                   </button>
                   <button
                     type="button"
-                    aria-label="Delete step"
+                    aria-label="Xóa động tác"
                     onClick={() =>
                       void saveChecklist(
-                        settings.stretch_checklist.filter((x) => x.id !== item.id),
+                        settings.stretch_checklist.filter(
+                          (x) => x.id !== item.id,
+                        ),
                       )
                     }
-                    className="p-1 text-[var(--faint)] hover:text-[var(--rose)]"
+                    className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 -mr-1 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--rose)] hover:bg-[var(--surface-2)]"
                   >
-                    <Trash2 size={12} />
+                    <Trash2 size={15} />
                   </button>
                 </div>
               ))}
             </div>
 
-            <div className="flex gap-1.5">
+            <div className="flex gap-2">
               <input
                 type="text"
+                aria-label="Thêm động tác giãn cơ mới"
                 value={newStretchStep}
                 onChange={(e) => setNewStretchStep(e.target.value)}
                 onKeyDown={(e) => {
@@ -840,117 +1021,175 @@ export function SettingsView({
                   }
                 }}
                 placeholder="Thêm động tác giãn cơ..."
-                className="flex-1 h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs outline-none"
+                className="flex-1 min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs outline-none"
               />
               <Button
-                size="sm"
+                size="md"
                 variant="secondary"
+                aria-label="Thêm động tác"
                 onClick={() => void handleAddStretchStep()}
                 disabled={!newStretchStep.trim()}
               >
-                <Plus size={13} />
+                <Plus size={15} />
               </Button>
             </div>
           </div>
         </div>
-      </section>
+      </SettingsSection>
 
       {/* 5. Tags & Recurring Rules Manager */}
-      <section
+      <SettingsSection
         id="settings-recurring"
-        className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-4 py-5 border-t border-[var(--border)]"
+        icon={<TagIcon size={16} />}
+        title="Nhãn & Quy tắc lặp lại"
+        subtitle="Quản lý nhãn màu và việc tự động lặp theo lịch"
+        isOpen={openSections.has('tags')}
+        onToggle={() => toggleSection('tags')}
       >
-        <div className="flex items-start gap-2.5">
-          <div className="w-7 h-7 rounded-md border border-[var(--border)] grid place-items-center text-[var(--muted-text)] shrink-0">
-            <TagIcon size={15} />
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold">Tags &amp; Recurring Rules</h3>
-            <p className="text-[11px] text-[var(--faint)] mt-0.5">
-              Quản lý nhãn màu và quy tắc lặp lại
-            </p>
-          </div>
-        </div>
-
         <div className="space-y-5">
           {/* Tags Manager */}
-          <div className="space-y-2">
-            <div className="text-xs font-semibold">Tags</div>
-            <div className="settings-tags flex flex-wrap gap-1.5">
-              {tags.map((tag) => (
-                <div
-                  key={tag.id}
-                  className="settings-tag inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--surface)] text-xs"
-                >
-                  {editingTagId === tag.id ? <>
-                    <input aria-label="Tag color" type="color" value={tagColorDraft} onChange={e => setTagColorDraft(e.target.value)} className="w-6 h-6" />
-                    <input aria-label="Tag name" value={tagNameDraft} onChange={e => setTagNameDraft(e.target.value)} className="w-28 bg-transparent outline-none" />
-                    <button aria-label="Save tag" disabled={!tagNameDraft.trim()} onClick={() => {
-                      void updateTag(tag.id, { name: tagNameDraft, color: tagColorDraft }, db).then(() => { setEditingTagId(null); onNotify('Đã cập nhật tag'); });
-                    }}>Lưu</button>
-                    <button aria-label="Cancel tag edit" onClick={() => setEditingTagId(null)}>Hủy</button>
-                  </> : <>
-                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: tag.color }} />
-                    <span>{tag.name}</span>
-                    <button aria-label={`Edit tag ${tag.name}`} onClick={() => { setEditingTagId(tag.id); setTagNameDraft(tag.name); setTagColorDraft(tag.color); }}><Pencil size={11} /></button>
-                  </>}
-                  <button
-                    type="button"
-                    aria-label={`Delete tag ${tag.name}`}
-                    onClick={() => void softDeleteTag(tag.id, db)}
-                    className="text-[var(--faint)] hover:text-[var(--rose)]"
+          <div className="space-y-2.5">
+            <div className="text-xs font-semibold">Danh sách nhãn</div>
+            <div className="flex flex-wrap gap-2">
+              {tags.map((tag) =>
+                editingTagId === tag.id ? (
+                  <div
+                    key={tag.id}
+                    className="w-full flex flex-wrap items-center gap-2 p-2.5 rounded-xl border border-[var(--primary)] bg-[var(--surface)] text-xs"
                   >
-                    <X size={11} />
-                  </button>
-                </div>
-              ))}
+                    <input
+                      aria-label="Màu nhãn"
+                      type="color"
+                      value={tagColorDraft}
+                      onChange={(e) => setTagColorDraft(e.target.value)}
+                      className="w-10 h-10 rounded-lg border border-[var(--border)] bg-transparent cursor-pointer shrink-0"
+                    />
+                    <input
+                      aria-label="Tên nhãn"
+                      value={tagNameDraft}
+                      onChange={(e) => setTagNameDraft(e.target.value)}
+                      className="flex-1 min-w-[120px] min-h-10 px-3 rounded-lg border border-[var(--border)] bg-[var(--canvas)] outline-none"
+                    />
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={!tagNameDraft.trim()}
+                        onClick={() => {
+                          void updateTag(
+                            tag.id,
+                            { name: tagNameDraft.trim(), color: tagColorDraft },
+                            db,
+                          ).then(() => {
+                            setEditingTagId(null);
+                            onNotify('Đã cập nhật nhãn');
+                          });
+                        }}
+                      >
+                        Lưu
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEditingTagId(null)}
+                      >
+                        Hủy
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div
+                    key={tag.id}
+                    className="inline-flex items-center gap-1.5 pl-3 pr-1 py-1 rounded-full border border-[var(--border)] bg-[var(--surface)] text-xs"
+                  >
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: tag.color }}
+                    />
+                    <span className="font-medium">{tag.name}</span>
+                    <button
+                      type="button"
+                      aria-label={`Sửa nhãn ${tag.name}`}
+                      onClick={() => {
+                        setEditingTagId(tag.id);
+                        setTagNameDraft(tag.name);
+                        setTagColorDraft(tag.color);
+                      }}
+                      className="min-h-9 min-w-9 rounded-full grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Xóa nhãn ${tag.name}`}
+                      onClick={() => void handleDeleteTag(tag)}
+                      className="min-h-9 min-w-9 rounded-full grid place-items-center text-[var(--muted-text)] hover:text-[var(--rose)] hover:bg-[var(--surface-2)]"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ),
+              )}
             </div>
-            <div className="settings-tag-add flex items-center gap-2 pt-1">
+
+            <div className="flex items-center gap-2 pt-1">
               <input
                 type="color"
+                aria-label="Chọn màu nhãn mới"
                 value={newTagColor}
                 onChange={(e) => setNewTagColor(e.target.value)}
-                className="w-8 h-8 rounded border border-[var(--border)] bg-transparent cursor-pointer"
+                className="w-11 h-11 lg:w-9 lg:h-9 rounded-xl border border-[var(--border)] bg-transparent cursor-pointer shrink-0 p-1"
               />
               <input
                 type="text"
+                aria-label="Tên nhãn mới"
                 value={newTagName}
                 onChange={(e) => setNewTagName(e.target.value)}
-                placeholder="Tên tag mới..."
-                className="flex-1 h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs outline-none"
+                placeholder="Tên nhãn mới..."
+                className="flex-1 min-w-0 min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs outline-none"
               />
               <Button
-                size="sm"
+                size="md"
                 variant="secondary"
                 disabled={!newTagName.trim()}
                 onClick={() => void handleCreateTag()}
               >
-                Thêm Tag
+                Thêm nhãn
               </Button>
             </div>
           </div>
 
           {/* Recurring Rules Manager */}
-          <div className="space-y-2.5 pt-3 border-t border-[var(--border)]">
-            <div className="flex items-center gap-1.5 text-xs font-semibold">
-              <CalendarDays size={14} />
-              <span>Recurring Rules</span>
+          <div className="space-y-3 pt-3 border-t border-[var(--border)]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <CalendarDays size={15} />
+                <span>Quy tắc lặp lại ({recurringRules.length})</span>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowRuleForm((v) => !v)}
+              >
+                <Plus size={14} />
+                <span>{showRuleForm ? 'Đóng' : 'Tạo quy tắc lặp'}</span>
+              </Button>
             </div>
 
             {recurringRules.length > 0 && (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {recurringRules.map((rule) => (
                   <div
                     key={rule.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs"
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="font-medium truncate">{rule.title}</div>
-                      <div className="text-[11px] text-[var(--faint)]">
+                      <div className="text-[11px] text-[var(--muted-text)]">
                         {rule.frequency === 'daily'
                           ? 'Hằng ngày'
                           : rule.frequency === 'weekly'
-                            ? `Thứ ${(rule.days_of_week ?? [])
+                            ? `${(rule.days_of_week ?? [])
                                 .map((d) => (d === 7 ? 'CN' : `T${d + 1}`))
                                 .join(', ')}`
                             : `Ngày ${rule.day_of_month} hằng tháng`}
@@ -958,249 +1197,257 @@ export function SettingsView({
                       </div>
                     </div>
                     <ToggleSwitch
-                      label={`Toggle rule ${rule.title}`}
+                      label={`Bật tắt quy tắc ${rule.title}`}
                       checked={rule.is_active}
                       onChange={(active) =>
-                        void updateRecurringRule(rule.id, { is_active: active }, db)
+                        void updateRecurringRule(
+                          rule.id,
+                          { is_active: active },
+                          db,
+                        )
                       }
                     />
                     <button
                       type="button"
-                      aria-label={`Delete rule ${rule.title}`}
-                      onClick={() => void softDeleteRecurringRule(rule.id, db)}
-                      className="p-1 text-[var(--faint)] hover:text-[var(--rose)]"
+                      aria-label={`Xóa quy tắc ${rule.title}`}
+                      onClick={() => void handleDeleteRule(rule)}
+                      className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 -mr-1.5 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--rose)] hover:bg-[var(--surface-2)]"
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={15} />
                     </button>
                   </div>
                 ))}
               </div>
             )}
 
-            {/* New Recurring Rule Form */}
-            <div className="recurring-form rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 space-y-2.5">
-              <div className="text-[11px] font-semibold text-[var(--muted-text)]">
-                Tạo quy tắc lặp mới
-              </div>
-              <input
-                type="text"
-                value={ruleTitle}
-                onChange={(e) => setRuleTitle(e.target.value)}
-                placeholder="Tên task lặp (vd: Leetcode, Đọc sách)..."
-                className="w-full h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
-              />
-              <div className="rule-fields grid grid-cols-2 sm:grid-cols-3 gap-2">
-                <select
-                  value={ruleFrequency}
-                  onChange={(e) =>
-                    setRuleFrequency(e.target.value as RecurringFrequency)
-                  }
-                  className="h-8 px-2 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs"
-                >
-                  <option value="daily">Daily (Hằng ngày)</option>
-                  <option value="weekly">Weekly (Theo thứ)</option>
-                  <option value="monthly">Monthly (Theo ngày)</option>
-                </select>
-                <select
-                  value={rulePriority}
-                  onChange={(e) => setRulePriority(e.target.value as Priority)}
-                  className="h-8 px-2 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs"
-                >
-                  <option value="none">Priority: None</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
+            {/* Collapsible New Recurring Rule Form */}
+            {showRuleForm && (
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-3">
+                <div className="text-xs font-semibold">Tạo quy tắc lặp mới</div>
                 <input
-                  type="number"
-                  min={0}
-                  value={ruleDurationMin}
-                  onChange={(e) => setRuleDurationMin(e.target.value)}
-                  placeholder="Mục tiêu (phút)"
-                  className="h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs tabnums"
+                  type="text"
+                  aria-label="Tên việc lặp lại"
+                  value={ruleTitle}
+                  onChange={(e) => setRuleTitle(e.target.value)}
+                  placeholder="Tên việc lặp (vd: Leetcode, Đọc sách)..."
+                  className="w-full min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
                 />
-              </div>
-
-              {ruleFrequency === 'weekly' && (
-                <div className="flex flex-wrap gap-1">
-                  {WEEKDAY_LABELS.map(({ day, label }) => {
-                    const picked = ruleWeekdays.includes(day);
-                    return (
-                      <button
-                        key={day}
-                        type="button"
-                        onClick={() =>
-                          setRuleWeekdays((prev) =>
-                            picked
-                              ? prev.filter((d) => d !== day)
-                              : [...prev, day].sort((a, b) => a - b),
-                          )
-                        }
-                        className={cn(
-                          'px-2 py-1 rounded text-[11px] border',
-                          picked
-                            ? 'bg-[var(--indigo)] border-[var(--indigo)] text-white'
-                            : 'border-[var(--border)] text-[var(--muted-text)]',
-                        )}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {ruleFrequency === 'monthly' && (
-                <label className="flex items-center gap-2 text-xs text-[var(--muted-text)]">
-                  <span>Ngày trong tháng (1–31):</span>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <select
+                    aria-label="Tần suất lặp"
+                    value={ruleFrequency}
+                    onChange={(e) =>
+                      setRuleFrequency(e.target.value as RecurringFrequency)
+                    }
+                    className="col-span-2 sm:col-span-1 min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] text-xs"
+                  >
+                    <option value="daily">Hằng ngày</option>
+                    <option value="weekly">Theo thứ</option>
+                    <option value="monthly">Theo ngày tháng</option>
+                  </select>
+                  <select
+                    aria-label="Độ ưu tiên"
+                    value={rulePriority}
+                    onChange={(e) => setRulePriority(e.target.value as Priority)}
+                    className="min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] text-xs"
+                  >
+                    <option value="none">Ưu tiên: Không</option>
+                    <option value="low">Thấp</option>
+                    <option value="medium">Trung bình</option>
+                    <option value="high">Cao</option>
+                  </select>
                   <input
                     type="number"
+                    inputMode="numeric"
+                    aria-label="Mục tiêu (phút)"
+                    min={0}
+                    value={ruleDurationMin}
+                    onChange={(e) => setRuleDurationMin(e.target.value)}
+                    placeholder="Mục tiêu (phút)"
+                    className="min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] text-xs tabnums"
+                  />
+                </div>
+
+                {ruleFrequency === 'weekly' && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {WEEKDAY_LABELS.map(({ day, label }) => {
+                      const picked = ruleWeekdays.includes(day);
+                      return (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() =>
+                            setRuleWeekdays((prev) =>
+                              picked
+                                ? prev.filter((d) => d !== day)
+                                : [...prev, day].sort((a, b) => a - b),
+                            )
+                          }
+                          className={cn(
+                            'min-h-10 min-w-10 px-2.5 rounded-xl text-xs font-medium border',
+                            picked
+                              ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-ink)]'
+                              : 'border-[var(--border)] text-[var(--muted-text)]',
+                          )}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {ruleFrequency === 'monthly' && (
+                  <NumericSettingInput
+                    id="rule-month-day"
+                    label="Ngày trong tháng (1–31)"
+                    value={ruleMonthDay}
                     min={1}
                     max={31}
-                    value={ruleMonthDay}
-                    onChange={(e) =>
-                      setRuleMonthDay(
-                        Math.min(31, Math.max(1, Number(e.target.value) || 1)),
-                      )
-                    }
-                    className="w-16 h-8 px-2 rounded border border-[var(--border)] bg-[var(--canvas)] text-xs tabnums"
+                    onCommit={setRuleMonthDay}
+                    className="w-40"
                   />
-                </label>
-              )}
+                )}
 
-              <div className="rule-time grid grid-cols-2 gap-2">
-                <input
-                  type="time"
-                  value={ruleTime}
-                  onChange={(e) => setRuleTime(e.target.value)}
-                  className="h-8 px-2 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs tabnums"
-                />
-                <label className="flex items-center gap-2 text-xs text-[var(--muted-text)]">
+                <div className="grid grid-cols-2 gap-2 items-center">
                   <input
-                    type="checkbox"
-                    checked={ruleIsDeadline}
-                    onChange={(e) => setRuleIsDeadline(e.target.checked)}
-                    className="accent-[var(--indigo)]"
+                    type="time"
+                    aria-label="Giờ dự kiến"
+                    value={ruleTime}
+                    onChange={(e) => setRuleTime(e.target.value)}
+                    className="min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] text-xs tabnums"
                   />
-                  <span>Là Deadline</span>
-                </label>
-              </div>
+                  <label className="min-h-11 flex items-center gap-2.5 px-2 text-xs text-[var(--text)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ruleIsDeadline}
+                      onChange={(e) => setRuleIsDeadline(e.target.checked)}
+                      className="w-4 h-4 accent-[var(--primary)]"
+                    />
+                    <span>Là hạn chót</span>
+                  </label>
+                </div>
 
-              <div className="rule-tags flex flex-wrap gap-1">
-                {tags.map((tag) => {
-                  const picked = ruleTagIds.includes(tag.id);
-                  return (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      onClick={() =>
-                        setRuleTagIds((prev) =>
-                          picked
-                            ? prev.filter((id) => id !== tag.id)
-                            : [...prev, tag.id],
-                        )
-                      }
-                      className={cn(
-                        'px-2 py-0.5 rounded border text-[11px]',
-                        picked
-                          ? 'border-[var(--indigo)] bg-[var(--surface-2)] text-[var(--text)]'
-                          : 'border-[var(--border)] text-[var(--muted-text)]',
-                      )}
-                    >
-                      #{tag.name}
-                    </button>
-                  );
-                })}
-              </div>
+                {tags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {tags.map((tag) => {
+                      const picked = ruleTagIds.includes(tag.id);
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          onClick={() =>
+                            setRuleTagIds((prev) =>
+                              picked
+                                ? prev.filter((id) => id !== tag.id)
+                                : [...prev, tag.id],
+                            )
+                          }
+                          className={cn(
+                            'min-h-9 px-3 rounded-full border text-xs',
+                            picked
+                              ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)] font-semibold'
+                              : 'border-[var(--border)] text-[var(--muted-text)]',
+                          )}
+                        >
+                          #{tag.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
 
-              <input
-                type="text"
-                value={ruleSubtasksRaw}
-                onChange={(e) => setRuleSubtasksRaw(e.target.value)}
-                placeholder="Subtasks mẫu (cách nhau dấu phẩy)"
-                className="w-full h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
-              />
+                <input
+                  type="text"
+                  aria-label="Việc nhỏ mẫu"
+                  value={ruleSubtasksRaw}
+                  onChange={(e) => setRuleSubtasksRaw(e.target.value)}
+                  placeholder="Việc nhỏ mẫu (cách nhau bởi dấu phẩy)"
+                  className="w-full min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--canvas)] text-xs outline-none"
+                />
 
-              <div className="rule-save flex justify-end">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={!ruleTitle.trim()}
-                  onClick={() => void handleCreateRule()}
-                >
-                  <Plus size={13} />
-                  <span>Lưu quy tắc lặp</span>
-                </Button>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setShowRuleForm(false)}
+                  >
+                    Hủy
+                  </Button>
+                  <Button
+                    size="md"
+                    variant="primary"
+                    disabled={!ruleTitle.trim()}
+                    onClick={() => void handleCreateRule()}
+                  >
+                    <Plus size={15} />
+                    <span>Lưu quy tắc lặp</span>
+                  </Button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
-      </section>
+      </SettingsSection>
 
       {/* 6. Data & Backup */}
-      <section className="grid grid-cols-1 md:grid-cols-[210px_1fr] gap-4 py-5 border-t border-[var(--border)]">
-        <div className="flex items-start gap-2.5">
-          <div className="w-7 h-7 rounded-md border border-[var(--border)] grid place-items-center text-[var(--muted-text)] shrink-0">
-            <Download size={15} />
-          </div>
-          <div>
-            <h3 className="text-xs font-semibold">Data &amp; Backup</h3>
-            <p className="text-[11px] text-[var(--faint)] mt-0.5">
-              Xuất CSV (UTF-8 BOM) &amp; Sao lưu / Khôi phục JSON
-            </p>
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+      <SettingsSection
+        icon={<Download size={16} />}
+        title="Dữ liệu & Sao lưu"
+        subtitle="Xuất bảng tính CSV & sao lưu / khôi phục JSON"
+        isOpen={openSections.has('backup')}
+        onToggle={() => toggleSection('backup')}
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
             <div>
-              <div className="text-xs font-medium">Export CSV</div>
-              <div className="text-[11px] text-[var(--faint)]">
-                Mở trực tiếp trên Excel chuẩn tiếng Việt (UTF-8 BOM)
+              <div className="text-xs font-medium">Xuất bảng tính CSV</div>
+              <div className="text-xs text-[var(--muted-text)]">
+                Mở trực tiếp trên Excel hỗ trợ đầy đủ tiếng Việt
               </div>
             </div>
-            <div className="backup-csv flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => void handleExportCsv('tasks')}
               >
-                Tasks CSV
+                Việc làm (CSV)
               </Button>
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => void handleExportCsv('sessions')}
               >
-                Sessions CSV
+                Phiên tập trung (CSV)
               </Button>
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => void handleExportCsv('stretch')}
               >
-                Stretch CSV
+                Nhật ký giãn cơ (CSV)
               </Button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+          <div className="space-y-2 pt-2 border-t border-[var(--border)]">
             <div>
-              <div className="text-xs font-medium">Backup &amp; Restore JSON</div>
-              <div className="text-[11px] text-[var(--faint)]">
-                Toàn bộ dữ liệu (kể cả stretch_logs)
+              <div className="text-xs font-medium">Sao lưu &amp; Khôi phục toàn bộ</div>
+              <div className="text-xs text-[var(--muted-text)]">
+                Bao gồm toàn bộ việc làm, phiên, nhãn, quy tắc lặp và lịch sử giãn cơ
               </div>
             </div>
-            <div className="backup-json flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
                 variant="outline"
                 onClick={() => void handleExportJson()}
               >
-                Export JSON
+                Xuất sao lưu JSON
               </Button>
-              <label className="inline-flex items-center justify-center h-7 px-2.5 text-xs rounded-md border border-[var(--border)] text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] cursor-pointer">
-                Import JSON
+              <label className="inline-flex items-center justify-center min-h-9 lg:min-h-7 px-3 text-xs font-medium rounded-xl lg:rounded-md border border-[var(--border)] text-[var(--text)] hover:bg-[var(--surface-2)] cursor-pointer">
+                Nhập từ file JSON
                 <input
                   type="file"
                   accept="application/json,.json"
@@ -1211,56 +1458,64 @@ export function SettingsView({
             </div>
           </div>
         </div>
-      </section>
+      </SettingsSection>
 
       {/* Import Confirmation Modal */}
       {importModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs grid place-items-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="import-modal-title"
+          className="fixed inset-0 z-[65] bg-black/55 backdrop-blur-xs grid place-items-center p-4"
+        >
           <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold">Import Backup JSON</h2>
+              <h2 id="import-modal-title" className="text-base font-bold">
+                Khôi phục từ file sao lưu
+              </h2>
               <button
                 type="button"
+                aria-label="Đóng hộp thoại khôi phục"
                 onClick={() => setImportModalOpen(false)}
-                className="p-1 text-[var(--faint)] hover:text-[var(--text)]"
+                className="min-h-11 min-w-11 -mr-2 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
               >
-                <X size={16} />
+                <X size={18} />
               </button>
             </div>
             <p className="text-xs text-[var(--muted-text)]">
-              File: <strong>{pendingFileName}</strong>. Chọn chế độ nhập dữ liệu:
+              Tệp: <strong className="text-[var(--text)]">{pendingFileName}</strong>. Chọn chế độ nhập dữ liệu:
             </p>
 
-            <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] cursor-pointer">
+            <label className="flex items-start gap-3 p-3 rounded-xl border border-[var(--border)] cursor-pointer hover:bg-[var(--surface-2)]/40">
               <input
                 type="radio"
                 name="importMode"
                 checked={importMode === 'merge'}
                 onChange={() => setImportMode('merge')}
-                className="mt-0.5 accent-[var(--indigo)]"
+                className="mt-0.5 w-4 h-4 accent-[var(--primary)]"
               />
               <div className="text-xs">
-                <div className="font-semibold">Gộp (Merge)</div>
-                <div className="text-[11px] text-[var(--faint)]">
-                  Hợp nhất LWW theo updated_at và giữ nguyên lịch sử hiện có.
+                <div className="font-semibold">Gộp dữ liệu (An toàn)</div>
+                <div className="text-[11px] text-[var(--muted-text)] mt-0.5">
+                  Giữ lại toàn bộ lịch sử hiện có và cập nhật bản mới hơn.
                 </div>
               </div>
             </label>
 
-            <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[var(--border)] cursor-pointer">
+            <label className="flex items-start gap-3 p-3 rounded-xl border border-[var(--border)] cursor-pointer hover:bg-[var(--surface-2)]/40">
               <input
                 type="radio"
                 name="importMode"
                 checked={importMode === 'replace'}
                 onChange={() => setImportMode('replace')}
-                className="mt-0.5 accent-[var(--indigo)]"
+                className="mt-0.5 w-4 h-4 accent-[var(--rose)]"
               />
               <div className="text-xs">
                 <div className="font-semibold text-[var(--rose)]">
-                  Ghi đè toàn bộ (Replace)
+                  Thay thế toàn bộ (Xóa dữ liệu cũ)
                 </div>
-                <div className="text-[11px] text-[var(--faint)]">
-                  Xóa dữ liệu cục bộ hiện tại và thay bằng dữ liệu từ file.
+                <div className="text-[11px] text-[var(--muted-text)] mt-0.5">
+                  Xóa sạch dữ liệu trên máy hiện tại và thay bằng nội dung từ file.
                 </div>
               </div>
             </label>
@@ -1274,11 +1529,13 @@ export function SettingsView({
                 Hủy
               </Button>
               <Button
-                size="sm"
-                variant="primary"
+                size="md"
+                variant={importMode === 'replace' ? 'danger' : 'primary'}
                 onClick={() => void handleConfirmImport()}
               >
-                Xác nhận Import
+                {importMode === 'replace'
+                  ? 'Xác nhận thay thế'
+                  : 'Xác nhận gộp'}
               </Button>
             </div>
           </div>
