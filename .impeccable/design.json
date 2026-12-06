@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T09:58:00+07:00",
+  "title": "Design System: Cadence",
+  "extensions": {
+    "colorMeta": {
+      "primary-light": {
+        "role": "primary",
+        "displayName": "Chronograph Vermilion (Light)",
+        "canonical": "#c2410c",
+        "tonalRamp": ["#ffedd5", "#ea580c", "#c2410c", "#9a3412"]
+      },
+      "primary-dark": {
+        "role": "primary",
+        "displayName": "Luminous Vermilion (Dark)",
+        "canonical": "#f97316",
+        "tonalRamp": ["#431407", "#c2410c", "#f97316", "#fdba74"]
+      },
+      "canvas-light": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
+        "canonical": "#f7f5f0",
+        "tonalRamp": ["#ffffff", "#f7f5f0", "#efece4", "#ded9ce"]
+      },
+      "canvas-dark": {
+        "role": "neutral",
+        "displayName": "Warm Obsidian",
+        "canonical": "#0e0d0b",
+        "tonalRamp": ["#0e0d0b", "#171613", "#211f1b", "#2e2b25"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "View headings and large Focus Mode chronograph clock."
+      },
+      "title": {
+        "displayName": "Task Title",
+        "purpose": "Primary scannable task text inside mobile TaskCard."
+      },
+      "mono": {
+        "displayName": "Chronograph Mono",
+        "purpose": "Drift-free live clocks, durations, overtime deltas, and tabular KPIs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "dock-float",
+        "value": "0 8px 24px rgba(14, 13, 11, 0.14)",
+        "purpose": "Floating ActiveTimersBar dock, mobile FAB, and top ToastStack."
+      },
+      {
+        "name": "sheet-lift",
+        "value": "0 -12px 32px rgba(14, 13, 11, 0.16)",
+        "purpose": "Bottom sheets (TaskDetailDrawer and Quick-Add Sheet)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-chronograph",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "Crisp, damped deceleration for bottom sheets, accordions, and timer dock transitions."
+      },
+      {
+        "name": "duration-fast",
+        "value": "150ms",
+        "purpose": "Tactile tap feedback, chip toggles, and switch state changes."
+      },
+      {
+        "name": "duration-sheet",
+        "value": "240ms",
+        "purpose": "Mobile bottom sheet open/close."
+      }
+    ],
+    "breakpoints": [
+      { "name": "mobile", "value": "375px" },
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button (Dark)",
+      "kind": "button",
+      "refersTo": "button-primary-dark",
+      "description": "High-contrast Chronograph Vermilion primary CTA with dark obsidian ink.",
+      "html": "<button class=\"cadence-btn-primary\">Bắt đầu tập trung</button>",
+      "css": ".cadence-btn-primary { background: #f97316; color: #0e0d0b; font-family: 'Be Vietnam Pro', sans-serif; font-weight: 600; font-size: 14px; height: 44px; padding: 0 18px; border: none; border-radius: 12px; cursor: pointer; transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease; } .cadence-btn-primary:active { transform: scale(0.98); }"
+    },
+    {
+      "name": "Active Timer Dock Pill",
+      "kind": "custom",
+      "refersTo": "timer-pill",
+      "description": "Collapsed mobile timer dock showing active task title, tabular clock, and 44px pause trigger.",
+      "html": "<div class=\"cadence-timer-dock\"><span class=\"dot\"></span><span class=\"title\">Viết spec API đồng bộ</span><span class=\"clock\">14:28</span><button class=\"pause\">Tạm dừng</button></div>",
+      "css": ".cadence-timer-dock { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 8px 0 14px; background: #171613; color: #f5f2eb; border: 1px solid #2e2b25; border-radius: 9999px; font-family: 'Be Vietnam Pro', sans-serif; font-size: 13px; } .cadence-timer-dock .dot { width: 8px; height: 8px; border-radius: 9999px; background: #f97316; flex-shrink: 0; } .cadence-timer-dock .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .cadence-timer-dock .clock { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; color: #f97316; font-weight: 600; } .cadence-timer-dock .pause { height: 36px; padding: 0 12px; border-radius: 9999px; background: #211f1b; color: #f5f2eb; border: 1px solid #2e2b25; font-weight: 600; font-size: 12px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Chronograph / Rhythm Instrument",
+    "overview": "Cadence is crafted as a warm, tactile mechanical chronograph for daily focus: warm paper and obsidian surfaces, razor-sharp tabular clocks, Vietnamese-native typography, and a single Chronograph Vermilion accent reserved for live momentum.",
+    "keyCharacteristics": [
+      "Warm neutral surfaces (Warm Paper / Warm Obsidian) with dual-mode WCAG AA contrast",
+      "Single 10% Vermilion accent for active timers and primary CTAs",
+      "Be Vietnam Pro + JetBrains Mono tabular numerals",
+      "True mobile-first thumb-zone ergonomics with >=44px touch targets"
+    ],
+    "rules": [
+      {
+        "name": "The 10% Signal Rule",
+        "body": "Chronograph Vermilion appears on <=10% of any screen: primary CTA, active clock, and selected tab.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dual-Mode Contrast Rule",
+        "body": "Never share a single accent hex across light and dark modes; every faint label must meet >=4.5:1.",
+        "section": "colors"
+      },
+      {
+        "name": "The Steady Clock Rule",
+        "body": "All live timers and numeric counters use tabular-nums so digits never jitter.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule",
+        "body": "Task cards and settings rows stay flat with 1px hairline borders; shadows are reserved for floating docks and sheets.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Write mobile-first Tailwind directly in components and remove the global @media (max-width: 1023px) patch sheet.",
+      "Keep all mobile touch targets >=44px and use MouseSensor + TouchSensor + KeyboardSensor for drag-and-drop.",
+      "Use 100% natural Vietnamese copy with html lang='vi' and date-fns vi locale."
+    ],
+    "donts": [
+      "Don't reuse Inter, Tailwind Indigo #6366f1, or cold dark #0b0d12.",
+      "Don't use a global 0.01ms prefers-reduced-motion kill switch.",
+      "Don't rely on hover title tooltips on mobile charts."
+    ]
+  }
+}
