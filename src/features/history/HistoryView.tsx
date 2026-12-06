@@ -9,6 +9,7 @@ import {
   startOfWeek,
   subMonths,
 } from 'date-fns';
+import { vi } from 'date-fns/locale';
 import {
   Check,
   ChevronLeft,
@@ -16,7 +17,7 @@ import {
   Circle,
   Clock3,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { cn, formatDurationShort } from '@/lib/utils';
 import type { Tag, Task, TimeSession, UserSettings } from '@/types/models';
 
@@ -32,6 +33,12 @@ export interface HistoryViewProps {
 type HistoryMode = 'calendar' | 'grouped';
 type GroupBy = 'day' | 'week' | 'month';
 
+const GROUP_LABELS: Record<GroupBy, string> = {
+  day: 'Ngày',
+  week: 'Tuần',
+  month: 'Tháng',
+};
+
 export function HistoryView({
   logicalDate,
   tasks,
@@ -46,6 +53,7 @@ export function HistoryView({
     startOfMonth(parseISO(logicalDate)),
   );
   const [selectedDate, setSelectedDate] = useState<string>(logicalDate);
+  const detailPanelRef = useRef<HTMLElement>(null);
 
   const thresholdPct = settings?.streak_threshold_pct ?? 80;
   const tagsById = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
@@ -64,7 +72,10 @@ export function HistoryView({
     const map = new Map<string, number>();
     for (const s of sessions) {
       if (s.ended_at !== null) {
-        map.set(s.logical_date, (map.get(s.logical_date) ?? 0) + s.duration_sec);
+        map.set(
+          s.logical_date,
+          (map.get(s.logical_date) ?? 0) + s.duration_sec,
+        );
       }
     }
     return map;
@@ -83,7 +94,7 @@ export function HistoryView({
   const calendarDays = useMemo(() => {
     const start = startOfMonth(monthCursor);
     const end = endOfMonth(monthCursor);
-    const leadingBlanks = getISODay(start) - 1; // 0 for Monday .. 6 for Sunday
+    const leadingBlanks = getISODay(start) - 1;
     const days = eachDayOfInterval({ start, end });
     return { leadingBlanks, days };
   }, [monthCursor]);
@@ -113,7 +124,7 @@ export function HistoryView({
     for (const task of tasks) {
       const d = parseISO(task.logical_date);
       let key = task.logical_date;
-      let label = format(d, 'EEEE, MMM d, yyyy');
+      let label = format(d, 'EEEE, dd/MM/yyyy', { locale: vi });
 
       if (groupBy === 'week') {
         const ws = startOfWeek(d, { weekStartsOn: 1 });
@@ -121,7 +132,7 @@ export function HistoryView({
         label = `Tuần từ ${format(ws, 'dd/MM/yyyy')}`;
       } else if (groupBy === 'month') {
         key = format(d, 'yyyy-MM');
-        label = format(d, 'MMMM yyyy');
+        label = format(d, 'MMMM yyyy', { locale: vi });
       }
 
       const existing = groups.get(key) ?? {
@@ -143,90 +154,102 @@ export function HistoryView({
   const renderStatusBadge = (task: Task) => {
     if (task.status === 'completed') {
       return (
-        <span className="px-2 py-0.5 rounded bg-[var(--green)]/12 text-[var(--green)] text-[10px] font-medium shrink-0">
-          Completed
+        <span className="px-2 py-0.5 rounded-md bg-[var(--green)]/12 text-[var(--green)] text-[11px] font-medium shrink-0">
+          Hoàn thành
         </span>
       );
     }
     if (task.status === 'carried_over') {
       return (
-        <span className="px-2 py-0.5 rounded bg-[var(--amber)]/12 text-[var(--amber)] text-[10px] font-medium shrink-0">
-          Carried Over
+        <span className="px-2 py-0.5 rounded-md bg-[var(--amber)]/12 text-[var(--amber)] text-[11px] font-medium shrink-0">
+          Chuyển ngày
         </span>
       );
     }
     return (
-      <span className="px-2 py-0.5 rounded bg-[var(--surface-2)] text-[var(--muted-text)] text-[10px] font-medium shrink-0">
-        Unfinished
+      <span className="px-2 py-0.5 rounded-md bg-[var(--surface-2)] text-[var(--muted-text)] text-[11px] font-medium shrink-0">
+        Chưa xong
       </span>
     );
   };
 
+  const handleJumpToday = () => {
+    setMonthCursor(startOfMonth(parseISO(logicalDate)));
+    setSelectedDate(logicalDate);
+  };
+
   return (
     <div className="history-view">
-      <div className="mb-6">
-        <div className="text-[10px] font-bold tracking-widest text-[var(--faint)] uppercase">
-          Your Activity
+      <div className="flex items-start justify-between gap-3 mb-5">
+        <div>
+          <h1 className="text-[26px] lg:text-3xl font-bold tracking-tight leading-tight">
+            Lịch sử
+          </h1>
+          <p className="text-xs text-[var(--muted-text)] mt-1">
+            Xem lại tiến độ và thời gian đã ghi nhận theo ngày, tuần, tháng.
+          </p>
         </div>
-        <h1 className="text-3xl font-bold tracking-tight mt-1.5 mb-2">
-          History<span className="text-[var(--indigo)]">.</span>
-        </h1>
-        <p className="text-xs text-[var(--muted-text)]">
-          Xem lại tiến độ và thời gian đã ghi nhận theo ngày, tuần, tháng.
-        </p>
+
+        <button
+          type="button"
+          onClick={handleJumpToday}
+          className="min-h-10 lg:min-h-8 px-3 rounded-full border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--primary)] hover:border-[var(--primary)] shrink-0"
+        >
+          Hôm nay
+        </button>
       </div>
 
       {/* Mode Switcher */}
-      <div className="inline-flex p-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] mb-5">
+      <div className="inline-flex p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] mb-5">
         <button
           type="button"
           onClick={() => setMode('calendar')}
           className={cn(
-            'px-3 py-1.5 rounded-md text-xs transition-colors',
+            'min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
             mode === 'calendar'
-              ? 'bg-[var(--surface-2)] text-[var(--text)] font-medium'
+              ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
               : 'text-[var(--muted-text)]',
           )}
         >
-          Calendar
+          Lịch
         </button>
         <button
           type="button"
           onClick={() => setMode('grouped')}
           className={cn(
-            'px-3 py-1.5 rounded-md text-xs transition-colors',
+            'min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
             mode === 'grouped'
-              ? 'bg-[var(--surface-2)] text-[var(--text)] font-medium'
+              ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
               : 'text-[var(--muted-text)]',
           )}
         >
-          Grouped List
+          Danh sách gộp
         </button>
       </div>
 
       {mode === 'calendar' ? (
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.15fr] gap-4">
           {/* Calendar Panel */}
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-            <div className="flex items-center justify-between mb-4">
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4">
+            <div className="flex items-center justify-between mb-3">
               <button
                 type="button"
-                aria-label="Previous month"
+                aria-label="Tháng trước"
                 onClick={() => setMonthCursor((d) => subMonths(d, 1))}
-                className="w-7 h-7 rounded-md grid place-items-center text-[var(--muted-text)] hover:bg-[var(--surface-2)]"
+                className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--muted-text)] hover:bg-[var(--surface-2)]"
               >
-                <ChevronLeft size={16} />
+                <ChevronLeft size={18} />
               </button>
-              <strong className="text-xs font-semibold">
-                {format(monthCursor, 'MMMM yyyy')}
+              <strong className="text-sm font-semibold capitalize">
+                {format(monthCursor, 'MMMM yyyy', { locale: vi })}
               </strong>
               <button
                 type="button"
-                aria-label="Next month"
+                aria-label="Tháng sau"
                 onClick={() => setMonthCursor((d) => addMonths(d, 1))}
-                className="w-7 h-7 rounded-md grid place-items-center text-[var(--muted-text)] hover:bg-[var(--surface-2)]"
+                className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--muted-text)] hover:bg-[var(--surface-2)]"
               >
-                <ChevronRight size={16} />
+                <ChevronRight size={18} />
               </button>
             </div>
 
@@ -234,14 +257,14 @@ export function HistoryView({
               {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((w) => (
                 <div
                   key={w}
-                  className="text-[10px] font-medium text-[var(--faint)] pb-1.5"
+                  className="text-[11px] font-semibold text-[var(--faint)] pb-1.5"
                 >
                   {w}
                 </div>
               ))}
 
               {Array.from({ length: calendarDays.leadingBlanks }).map((_, i) => (
-                <div key={`blank-${i}`} className="h-9" />
+                <div key={`blank-${i}`} className="h-10" />
               ))}
 
               {calendarDays.days.map((day) => {
@@ -254,14 +277,22 @@ export function HistoryView({
                   <button
                     key={dateStr}
                     type="button"
-                    onClick={() => setSelectedDate(dateStr)}
+                    onClick={() => {
+                      setSelectedDate(dateStr);
+                      if (window.innerWidth < 1024) {
+                        detailPanelRef.current?.scrollIntoView({
+                          behavior: 'smooth',
+                          block: 'nearest',
+                        });
+                      }
+                    }}
                     className={cn(
-                      'relative h-9 rounded-lg grid place-items-center text-xs tabnums transition-colors',
+                      'relative min-h-10 rounded-xl grid place-items-center text-xs tabnums transition-colors',
                       isSelected
-                        ? 'bg-[var(--indigo)] text-white font-semibold'
+                        ? 'bg-[var(--primary)] text-[var(--primary-ink)] font-semibold'
                         : isToday
-                          ? 'bg-[var(--indigo)]/15 text-[var(--indigo)] font-semibold'
-                          : 'text-[var(--muted-text)] hover:bg-[var(--surface-2)]',
+                          ? 'bg-[var(--primary)]/14 text-[var(--primary)] font-semibold'
+                          : 'text-[var(--text)] hover:bg-[var(--surface-2)]',
                     )}
                   >
                     <span>{format(day, 'd')}</span>
@@ -270,7 +301,7 @@ export function HistoryView({
                         className={cn(
                           'absolute bottom-1 w-1.5 h-1.5 rounded-full',
                           isSelected
-                            ? 'bg-white'
+                            ? 'bg-[var(--primary-ink)]'
                             : status === 'met'
                               ? 'bg-[var(--green)]'
                               : status === 'partial'
@@ -284,14 +315,14 @@ export function HistoryView({
               })}
             </div>
 
-            <div className="mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap gap-4 text-[11px] text-[var(--faint)]">
+            <div className="mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap gap-4 text-[11px] text-[var(--muted-text)]">
               <span className="inline-flex items-center gap-1.5">
                 <i className="w-2 h-2 rounded-full bg-[var(--green)]" />
-                Đạt Streak (≥{thresholdPct}%)
+                Đạt chuỗi (≥{thresholdPct}%)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <i className="w-2 h-2 rounded-full bg-[var(--amber)]" />
-                Hoàn thành một phần
+                Xong một phần
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <i className="w-2 h-2 rounded-full bg-[var(--faint)]" />
@@ -301,25 +332,28 @@ export function HistoryView({
           </section>
 
           {/* Selected Day Details Panel */}
-          <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <section
+            ref={detailPanelRef}
+            className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
               <div>
-                <div className="text-[10px] font-bold tracking-wider text-[var(--faint)] uppercase">
-                  {format(parseISO(selectedDate), 'EEEE')}
+                <div className="text-xs font-medium text-[var(--muted-text)] capitalize">
+                  {format(parseISO(selectedDate), 'EEEE', { locale: vi })}
                 </div>
-                <h2 className="text-base font-semibold mt-0.5">
+                <h2 className="text-base font-semibold mt-0.5 tabnums">
                   {format(parseISO(selectedDate), 'dd/MM/yyyy')}
                 </h2>
               </div>
               <div className="inline-flex items-center gap-1.5 text-xs text-[var(--muted-text)] tabnums">
                 <Clock3 size={14} />
-                <span>{formatDurationShort(selectedDayLoggedSec)} logged</span>
+                <span>{formatDurationShort(selectedDayLoggedSec)} đã làm</span>
               </div>
             </div>
 
             {selectedDayTasks.length === 0 ? (
-              <div className="py-10 text-center text-xs text-[var(--faint)]">
-                Không có task nào trong ngày này.
+              <div className="py-10 text-center text-xs text-[var(--muted-text)]">
+                Không có việc nào trong ngày này.
               </div>
             ) : (
               <div className="divide-y divide-[var(--border)]">
@@ -330,18 +364,18 @@ export function HistoryView({
                       key={task.id}
                       type="button"
                       onClick={() => onOpenDetail(task.id)}
-                      className="w-full py-2.5 flex items-center gap-2.5 text-left hover:bg-[var(--surface-2)]/50 px-1 rounded transition-colors"
+                      className="w-full min-h-12 py-2.5 flex items-center gap-3 text-left hover:bg-[var(--surface-2)]/50 px-1.5 rounded-xl transition-colors"
                     >
                       <span
                         className={cn(
-                          'w-4 h-4 rounded-full border grid place-items-center shrink-0',
+                          'w-5 h-5 rounded-full border grid place-items-center shrink-0',
                           task.status === 'completed'
                             ? 'border-[var(--green)] bg-[var(--green)]/15 text-[var(--green)]'
                             : 'border-[var(--border)] text-[var(--faint)]',
                         )}
                       >
                         {task.status === 'completed' ? (
-                          <Check size={10} />
+                          <Check size={12} />
                         ) : (
                           <Circle size={8} />
                         )}
@@ -350,7 +384,7 @@ export function HistoryView({
                         <div className="text-xs font-medium truncate">
                           {task.title}
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-[var(--faint)]">
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-[var(--muted-text)]">
                           {task.tag_ids.map((tid) => {
                             const tag = tagsById.get(tid);
                             if (!tag) return null;
@@ -370,27 +404,27 @@ export function HistoryView({
           </section>
         </div>
       ) : (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
-          <div className="inline-flex p-1 rounded-lg border border-[var(--border)] bg-[var(--canvas)] mb-4">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+          <div className="inline-flex p-1 rounded-xl border border-[var(--border)] bg-[var(--canvas)] mb-4">
             {(['day', 'week', 'month'] as const).map((g) => (
               <button
                 key={g}
                 type="button"
                 onClick={() => setGroupBy(g)}
                 className={cn(
-                  'px-3 py-1 rounded-md text-xs capitalize',
+                  'min-h-9 lg:min-h-7 px-3.5 lg:px-3 rounded-lg text-xs',
                   groupBy === g
-                    ? 'bg-[var(--surface-2)] text-[var(--text)] font-medium'
+                    ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
                     : 'text-[var(--muted-text)]',
                 )}
               >
-                {g}
+                {GROUP_LABELS[g]}
               </button>
             ))}
           </div>
 
           {groupedEntries.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[var(--faint)]">
+            <div className="py-10 text-center text-xs text-[var(--muted-text)]">
               Chưa có dữ liệu lịch sử.
             </div>
           ) : (
@@ -401,9 +435,11 @@ export function HistoryView({
                   className="pt-3 first:pt-0 border-t first:border-t-0 border-[var(--border)]"
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-semibold">{group.label}</span>
-                    <span className="text-[11px] text-[var(--faint)] tabnums">
-                      {formatDurationShort(group.totalSec)} focused
+                    <span className="text-xs font-semibold capitalize">
+                      {group.label}
+                    </span>
+                    <span className="text-[11px] text-[var(--muted-text)] tabnums">
+                      {formatDurationShort(group.totalSec)} tập trung
                     </span>
                   </div>
                   <div className="divide-y divide-[var(--border)]">
@@ -412,12 +448,12 @@ export function HistoryView({
                         key={task.id}
                         type="button"
                         onClick={() => onOpenDetail(task.id)}
-                        className="w-full py-2 flex items-center gap-2.5 text-left hover:bg-[var(--surface-2)]/50 px-1 rounded"
+                        className="w-full min-h-11 py-2 flex items-center gap-2.5 text-left hover:bg-[var(--surface-2)]/50 px-1.5 rounded-xl"
                       >
                         <span className="text-xs font-medium flex-1 truncate">
                           {task.title}
                         </span>
-                        <span className="text-[11px] text-[var(--faint)] tabnums">
+                        <span className="text-[11px] text-[var(--muted-text)] tabnums">
                           {formatDurationShort(
                             sessionSecByTaskId.get(task.id) ?? 0,
                           )}
