@@ -250,6 +250,14 @@ export function App() {
   const openDetail = useCallback((id: string) => { setKeyboardTaskId(id); setSelectedTaskId(id); }, []);
   const openFocus = useCallback((id: string) => { setKeyboardTaskId(id); setFocusTaskId(id); }, []);
 
+  const hasActiveTimersBar =
+    activeSessions.length > 0 ||
+    pomoBreakStates.length > 0 ||
+    (stretchState?.accumulated_active_sec ?? 0) > 0 ||
+    stretchState?.status === 'prompting' ||
+    stretchState?.status === 'resting' ||
+    stretchState?.status === 'ready_to_resume';
+
   if (!ready || !settings) {
     return (
       <main className="min-h-dvh bg-[var(--canvas)] text-[var(--muted-text)] grid place-items-center text-xs">
@@ -276,6 +284,7 @@ export function App() {
         selectedTagFilter={selectedTagFilter}
         onSelectTagFilter={setSelectedTagFilter}
         onOpenRecurringSettings={handleOpenRecurringSettings}
+        hasActiveTimersBar={hasActiveTimersBar}
       >
         {activeTab === 'Today' ? (
           <TodayView
@@ -295,7 +304,7 @@ export function App() {
             focusedTaskId={keyboardTaskId}
             onOpenDetail={openDetail}
             onOpenFocus={openFocus}
-            onNotify={(msg) => pushToast({ message: msg, tone: 'success' })}
+            onNotify={(msg, action) => pushToast({ message: msg, tone: 'success', action })}
           />
         ) : (
           <Suspense
@@ -328,7 +337,7 @@ export function App() {
                 logicalDate={logicalDate}
                 settings={settings}
                 tags={tags}
-                onNotify={(msg) => pushToast({ message: msg, tone: 'success' })}
+                onNotify={(msg, action) => pushToast({ message: msg, tone: 'success', action })}
               />
             )}
           </Suspense>
@@ -358,7 +367,7 @@ export function App() {
           userId={userId}
           tags={tags}
           onClose={() => setSelectedTaskId(null)}
-          onNotify={(msg) => pushToast({ message: msg, tone: 'info' })}
+          onNotify={(msg, action) => pushToast({ message: msg, tone: 'info', action })}
         />
       )}
 
