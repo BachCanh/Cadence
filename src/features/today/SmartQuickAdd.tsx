@@ -66,6 +66,7 @@ export function SmartQuickAdd({
     isListening,
     isStarting,
     status,
+    errorCode,
     errorMessage,
     disabledReason,
     toggleListening,
@@ -265,17 +266,28 @@ export function SmartQuickAdd({
           role="status"
           aria-live="polite"
           className={cn(
-            'py-1.5 text-xs leading-relaxed',
+            'py-1.5 text-xs leading-relaxed space-y-1.5',
             errorMessage ? 'text-[var(--rose)]' : 'text-[var(--muted-text)]',
           )}
         >
-          {disabledReason ??
-            errorMessage ??
-            (isStarting
-              ? 'Đang kết nối micro… Chờ trình duyệt bật nhận giọng nói.'
-              : isListening
-                ? 'Đang nghe. Hãy nói; chạm micro để dừng.'
-                : 'Đã dừng nghe. Bạn có thể sửa nội dung rồi thêm việc.')}
+          <p>
+            {disabledReason ??
+              errorMessage ??
+              (isStarting
+                ? 'Đang kết nối micro… Chờ trình duyệt bật nhận giọng nói.'
+                : isListening
+                  ? 'Đang nghe. Hãy nói; chạm micro để dừng.'
+                  : 'Đã dừng nghe. Bạn có thể sửa nội dung rồi thêm việc.')}
+          </p>
+          {(errorCode === 'service-aborted' || errorCode === 'aborted' || errorCode === 'start-failed') && (
+            <button
+              type="button"
+              onClick={() => inputRef.current?.focus()}
+              className="inline-flex items-center min-h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] font-medium hover:border-[var(--primary)]"
+            >
+              Mở bàn phím để dùng micro bàn phím
+            </button>
+          )}
         </div>
       )}
 
