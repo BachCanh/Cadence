@@ -106,7 +106,7 @@ function ToggleSwitch({
       aria-label={label}
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="min-h-11 min-w-11 grid place-items-center -mr-1.5 shrink-0"
+      className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-10 grid place-items-center -mr-1.5 lg:mr-0 shrink-0"
     >
       <span
         className={cn(
@@ -211,7 +211,7 @@ function SettingsSection({
   return (
     <section
       id={id}
-      className="rounded-2xl lg:rounded-none border lg:border-0 lg:border-t border-[var(--border)] bg-[var(--surface)] lg:bg-transparent lg:grid lg:grid-cols-[220px_1fr] lg:gap-4 lg:py-5 overflow-hidden"
+      className="rounded-2xl lg:rounded-none border lg:border-0 lg:border-t border-[var(--border)] bg-[var(--surface)] lg:bg-transparent lg:grid lg:grid-cols-[220px_1fr] lg:gap-4 lg:py-5 overflow-hidden lg:overflow-visible"
     >
       {/* Mobile Accordion Header */}
       <button
