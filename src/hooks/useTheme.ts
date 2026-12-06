@@ -30,6 +30,13 @@ export function useTheme(userId: string, theme: ThemeMode = 'system') {
       root.classList.remove('dark');
       root.dataset.theme = 'light';
     }
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute(
+        'content',
+        resolvedTheme === 'dark' ? '#0e0d0b' : '#f7f5f0',
+      );
+    }
   }, [resolvedTheme]);
 
   const setTheme = useCallback(

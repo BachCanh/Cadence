@@ -11,7 +11,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-[var(--indigo)] text-white border border-[var(--indigo)] hover:brightness-110',
+    'bg-[var(--primary)] text-[var(--primary-ink)] border border-[var(--primary)] hover:brightness-110 font-semibold',
   secondary:
     'bg-[var(--surface-2)] text-[var(--text)] border border-[var(--border)] hover:bg-[var(--border)]/60',
   outline:
@@ -19,13 +19,13 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   ghost:
     'bg-transparent text-[var(--muted-text)] border border-transparent hover:text-[var(--text)] hover:bg-[var(--surface-2)]',
   danger:
-    'bg-[var(--rose)]/10 text-[var(--rose)] border border-[var(--rose)]/30 hover:bg-[var(--rose)]/20',
+    'bg-[var(--rose)]/12 text-[var(--rose)] border border-[var(--rose)]/35 hover:bg-[var(--rose)]/20',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'h-7 px-2.5 text-xs rounded-md gap-1.5',
-  md: 'h-9 px-3.5 text-xs font-medium rounded-lg gap-2',
-  icon: 'h-8 w-8 p-0 rounded-lg justify-center',
+  sm: 'min-h-9 lg:min-h-7 px-3 lg:px-2.5 text-xs rounded-xl lg:rounded-md gap-1.5',
+  md: 'min-h-11 lg:min-h-9 px-4 lg:px-3.5 text-sm lg:text-xs font-medium rounded-xl lg:rounded-lg gap-2',
+  icon: 'min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 p-0 rounded-xl lg:rounded-lg justify-center',
 };
 
 export function Button({
@@ -39,7 +39,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-[var(--indigo)] focus-visible:outline-offset-2 disabled:opacity-50 disabled:pointer-events-none',
+        'inline-flex items-center justify-center whitespace-nowrap transition-[transform,colors] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-[var(--primary)] focus-visible:outline-offset-2 disabled:opacity-50 disabled:pointer-events-none',
         VARIANT_CLASSES[variant],
         SIZE_CLASSES[size],
         className,

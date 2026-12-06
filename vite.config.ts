@@ -23,8 +23,8 @@ export default defineConfig({
         name: 'Cadence',
         short_name: 'Cadence',
         description: 'Local-First PWA To-Do List & Time Tracker',
-        theme_color: '#0b0d12',
-        background_color: '#0b0d12',
+        theme_color: '#0e0d0b',
+        background_color: '#0e0d0b',
         display: 'standalone',
         start_url: '/',
         icons: [
