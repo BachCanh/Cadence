@@ -47,6 +47,7 @@ export function useRuntimeTicker(
   const toastTimeouts = useRef(new Set<number>());
   useEffect(() => () => { toastTimeouts.current.forEach(id => window.clearTimeout(id)); toastTimeouts.current.clear(); }, []);
   const lastPeriodicAlertAtRef = useRef<Date>(new Date());
+  const lastAlertCheckMsRef = useRef<number>(0);
 
 
   const soundEnabled = settings?.sound_enabled ?? true;
@@ -178,50 +179,61 @@ export function useRuntimeTicker(
         }
       }
 
-      // 3. Scheduled / Deadline alerts
-      const scheduledDue = await evaluateScheduledTimeAlerts({
-        userId,
-        logicalDate,
-        notifiedTaskIds: new Set(),
-        now: nowDate,
-        database: db,
-      });
+      // 3 & 4. Scheduled / Deadline & Periodic alerts (throttle to every 15s when idle)
+      const isIdle =
+        activeSessions.length === 0 &&
+        pomoStates.length === 0 &&
+        stretchState?.status !== 'resting' &&
+        stretchState?.status !== 'prompting';
+      const shouldRunSlowChecks = !isIdle || now - lastAlertCheckMsRef.current >= 15000;
 
-      if (stale()) return;
-      for (const item of scheduledDue) {
-        if (soundEnabled) playTaskCompleteChime();
-        const title = item.is_deadline
-          ? `Sắp/đến hạn Deadline (${item.scheduled_time})`
-          : `Đến giờ dự kiến (${item.scheduled_time})`;
-        void sendLocalNotification(title, item.task.title);
-        pushToast(
-          {
-            message: `${title}: "${item.task.title}"`,
-            tone: item.is_deadline ? 'warning' : 'info',
-          },
-          8000,
-        );
-      }
+      if (shouldRunSlowChecks) {
+        lastAlertCheckMsRef.current = now;
 
-      // 4. Periodic incomplete-task alert (no Quiet Hours, auto-stops at 100%)
-      const periodic = await evaluatePeriodicAlert({
-        userId,
-        logicalDate,
-        lastAlertAt: lastPeriodicAlertAtRef.current,
-        now: nowDate,
-        database: db,
-      });
+        const scheduledDue = await evaluateScheduledTimeAlerts({
+          userId,
+          logicalDate,
+          notifiedTaskIds: new Set(),
+          now: nowDate,
+          database: db,
+        });
 
-      if (stale()) return;
-      if (periodic.shouldAlert) {
-        lastPeriodicAlertAtRef.current = nowDate;
-        if (soundEnabled) playTaskCompleteChime();
-        const topTitle = periodic.topTasks[0]?.title;
-        const body = topTitle
-          ? `Còn ${periodic.remainingCount}/${periodic.totalCount} task chưa xong (ưu tiên: ${topTitle})`
-          : `Còn ${periodic.remainingCount}/${periodic.totalCount} task chưa xong`;
-        void sendLocalNotification('Nhắc việc định kỳ Cadence', body);
-        pushToast({ message: body, tone: 'info' }, 7000);
+        if (stale()) return;
+        for (const item of scheduledDue) {
+          if (soundEnabled) playTaskCompleteChime();
+          const title = item.is_deadline
+            ? `Sắp/đến hạn (${item.scheduled_time})`
+            : `Đến giờ dự kiến (${item.scheduled_time})`;
+          void sendLocalNotification(title, item.task.title);
+          pushToast(
+            {
+              message: `${title}: "${item.task.title}"`,
+              tone: item.is_deadline ? 'warning' : 'info',
+            },
+            8000,
+          );
+        }
+
+        // 4. Periodic incomplete-task alert (no Quiet Hours, auto-stops at 100%)
+        const periodic = await evaluatePeriodicAlert({
+          userId,
+          logicalDate,
+          lastAlertAt: lastPeriodicAlertAtRef.current,
+          now: nowDate,
+          database: db,
+        });
+
+        if (stale()) return;
+        if (periodic.shouldAlert) {
+          lastPeriodicAlertAtRef.current = nowDate;
+          if (soundEnabled) playTaskCompleteChime();
+          const topTitle = periodic.topTasks[0]?.title;
+          const body = topTitle
+            ? `Còn ${periodic.remainingCount}/${periodic.totalCount} việc chưa xong (ưu tiên: ${topTitle})`
+            : `Còn ${periodic.remainingCount}/${periodic.totalCount} việc chưa xong`;
+          void sendLocalNotification('Nhắc việc định kỳ Cadence', body);
+          pushToast({ message: body, tone: 'info' }, 7000);
+        }
       }
 
       // 5. Stretch Break 60m & completion events
