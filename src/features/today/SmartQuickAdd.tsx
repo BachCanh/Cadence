@@ -8,7 +8,7 @@ import {
   Tag as TagIcon,
   X,
 } from 'lucide-react';
-import { useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { db } from '@/db/dexie';
 import { updateUserSettings } from '@/db/repositories/settingsRepo';
 import { createTask } from '@/db/repositories/taskRepo';
@@ -24,15 +24,25 @@ export interface SmartQuickAddProps {
   voiceLang: VoiceLang;
   isOnline: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
+  variant?: 'inline' | 'sheet';
+  onClose?: () => void;
   onTaskCreated?: () => void;
 }
 
 const DURATION_PRESETS = [
-  { label: '15m', text: '15m' },
-  { label: '30m', text: '30m' },
-  { label: '45m', text: '45m' },
+  { label: '15p', text: '15m' },
+  { label: '30p', text: '30m' },
+  { label: '45p', text: '45m' },
   { label: '1h', text: '1h' },
   { label: '2h', text: '2h' },
+] as const;
+
+const SYNTAX_HINTS = [
+  { label: '30p', snippet: '30m' },
+  { label: '20:00', snippet: '20:00' },
+  { label: 'trước 18:00', snippet: 'trước 18:00' },
+  { label: '!high', snippet: '!high' },
+  { label: '#tag', snippet: '#' },
 ] as const;
 
 export function SmartQuickAdd({
@@ -42,20 +52,46 @@ export function SmartQuickAdd({
   voiceLang,
   isOnline,
   inputRef: externalRef,
+  variant = 'inline',
+  onClose,
   onTaskCreated,
 }: SmartQuickAddProps) {
   const [input, setInput] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const internalRef = useRef<HTMLInputElement>(null);
   const inputRef = externalRef ?? internalRef;
 
-  const { isListening, isStarting, status, errorCode, errorMessage, disabledReason, toggleListening, stopListening } =
-    useVoiceInput({
-      lang: voiceLang,
-      isOnline,
-      onTranscript: (text) => {
-        setInput(text);
-      },
-    });
+  const {
+    isListening,
+    isStarting,
+    status,
+    errorMessage,
+    disabledReason,
+    toggleListening,
+    stopListening,
+  } = useVoiceInput({
+    lang: voiceLang,
+    isOnline,
+    onTranscript: (text) => {
+      setInput(text);
+    },
+  });
+
+  useEffect(() => {
+    if (variant !== 'sheet') return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 60);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose?.();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [variant, onClose, inputRef]);
 
   const parsed = useMemo(() => parseTaskInput(input, tags), [input, tags]);
 
@@ -67,29 +103,41 @@ export function SmartQuickAdd({
   const hasVisibleChips = parsed.tokens.length > 0;
 
   const handleSubmit = async () => {
+    if (submittingRef.current) return;
     if (isListening || isStarting) {
       stopListening(true);
     }
-    const fallbackTitle = input.trim();
-    const finalTitle = parsed.title.trim() || fallbackTitle;
+    const draft = input;
+    const finalTitle = parsed.title.trim() || draft.trim();
     if (!finalTitle) return;
 
-    await createTask(
-      userId,
-      {
-        logical_date: logicalDate,
-        title: finalTitle,
-        target_duration_sec: effectiveDuration,
-        scheduled_time: effectiveTime,
-        is_deadline: effectiveIsDeadline,
-        priority: effectivePriority,
-        tag_ids: effectiveTagIds,
-      },
-      db,
-    );
+    const taskPayload = {
+      logical_date: logicalDate,
+      title: finalTitle,
+      target_duration_sec: effectiveDuration,
+      scheduled_time: effectiveTime,
+      is_deadline: effectiveIsDeadline,
+      priority: effectivePriority,
+      tag_ids: effectiveTagIds,
+    };
 
+    submittingRef.current = true;
+    setIsSubmitting(true);
     setInput('');
-    onTaskCreated?.();
+
+    try {
+      await createTask(userId, taskPayload, db);
+      onTaskCreated?.();
+      if (variant === 'sheet') {
+        onClose?.();
+      }
+    } catch (error) {
+      console.error('Failed to create task:', error);
+      setInput((prev) => prev || draft);
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleToggleVoiceLang = () => {
@@ -102,19 +150,55 @@ export function SmartQuickAdd({
     inputRef.current?.focus();
   };
 
-  return (
-    <section className="quick-add mb-6 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3.5 transition-colors focus-within:border-[var(--indigo)]/60">
-      <div className="min-h-[50px] flex items-center gap-2">
-        <Plus size={18} className="text-[var(--indigo)] shrink-0" />
+  const appendSyntaxHint = (snippet: string) => {
+    setInput((prev) => {
+      const trimmed = prev.trimEnd();
+      if (!trimmed) return snippet === '#' ? '#' : `${snippet} `;
+      return `${trimmed} ${snippet === '#' ? '#' : snippet}`;
+    });
+    inputRef.current?.focus();
+  };
+
+  const showVoiceStatus =
+    disabledReason !== null ||
+    errorMessage !== null ||
+    status === 'starting' ||
+    status === 'listening' ||
+    status === 'stopped';
+
+  const card = (
+    <section
+      className={cn(
+        'rounded-2xl border border-[var(--border)] bg-[var(--surface)] transition-colors focus-within:border-[var(--primary)]/70',
+        variant === 'inline'
+          ? 'mb-6 px-3.5'
+          : 'w-full rounded-b-none rounded-t-[22px] border-x-0 border-b-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(14,13,11,0.2)] dark:shadow-[0_-14px_36px_rgba(0,0,0,0.55)]',
+      )}
+    >
+      {variant === 'sheet' && (
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs font-semibold text-[var(--muted-text)]">
+            Thêm việc mới
+          </span>
+          <button
+            type="button"
+            aria-label="Đóng khung thêm việc"
+            onClick={onClose}
+            className="min-h-11 min-w-11 -mr-2 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      )}
+
+      <div className="min-h-[52px] flex items-center gap-2">
+        <Plus size={18} className="hidden lg:block text-[var(--primary)] shrink-0" />
         <input
           ref={inputRef}
           type="text"
-          aria-label="Add a task"
+          aria-label="Nhập tên việc cần làm"
           value={input}
-          onChange={(e) => {
-            setInput(e.target.value);
-
-          }}
+          onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
             if (
               e.key === 'Enter' &&
@@ -122,18 +206,19 @@ export function SmartQuickAdd({
               e.keyCode !== 229
             ) {
               e.preventDefault();
+              if (submittingRef.current) return;
               void handleSubmit();
             }
           }}
-          placeholder='Thêm task... vd "30p leetcode 20:00"'
-          className="flex-1 min-w-0 bg-transparent border-0 outline-none text-sm text-[var(--text)] placeholder:text-[var(--faint)]"
+          placeholder='Thêm việc... vd "30p leetcode 20:00"'
+          className="flex-1 min-w-0 min-h-11 bg-transparent border-0 outline-none text-sm text-[var(--text)] placeholder:text-[var(--faint)]"
         />
 
         <button
           type="button"
           onClick={handleToggleVoiceLang}
-          className="px-2 py-1 rounded border border-[var(--border)] bg-[var(--surface-2)] text-[10px] font-medium text-[var(--muted-text)] hover:text-[var(--text)] shrink-0"
-          title={`Ngôn ngữ Voice: ${voiceLang}`}
+          aria-label={`Đổi ngôn ngữ giọng nói (hiện tại ${voiceLang === 'vi-VN' ? 'Tiếng Việt' : 'Tiếng Anh'})`}
+          className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 px-2.5 rounded-xl lg:rounded-md border border-[var(--border)] bg-[var(--surface-2)] text-xs font-semibold text-[var(--text)] shrink-0"
         >
           {voiceLang === 'vi-VN' ? 'VI' : 'EN'}
         </button>
@@ -142,7 +227,7 @@ export function SmartQuickAdd({
           type="button"
           disabled={disabledReason !== null}
           onClick={toggleListening}
-          aria-label="Voice input"
+          aria-label={isListening ? 'Dừng thu âm' : 'Nhập bằng giọng nói'}
           aria-pressed={isListening || isStarting}
           aria-busy={isStarting}
           aria-describedby="voice-status"
@@ -151,143 +236,197 @@ export function SmartQuickAdd({
             (isListening ? 'Dừng thu âm' : `Nhập giọng nói (${voiceLang})`)
           }
           className={cn(
-            'voice-button w-7 h-7 rounded-md grid place-items-center shrink-0 transition-colors',
+            'min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-md grid place-items-center shrink-0 transition-colors border',
             disabledReason !== null
-              ? 'text-[var(--faint)] opacity-45 cursor-not-allowed'
+              ? 'border-[var(--border)] text-[var(--faint)] opacity-50 cursor-not-allowed'
               : isListening
-                ? 'bg-[var(--rose)]/15 text-[var(--rose)] animate-pulse'
-                : 'text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]',
+                ? 'border-[var(--rose)] bg-[var(--rose)] text-[var(--rose-ink)] animate-pulse'
+                : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--primary)]',
           )}
         >
-          <Mic size={15} />
+          <Mic size={17} />
         </button>
 
         <button
           type="button"
-          aria-label="Add task"
+          aria-label="Thêm việc"
+          aria-busy={isSubmitting}
           onClick={() => void handleSubmit()}
-          disabled={!input.trim()}
-          className="w-7 h-7 rounded-md bg-[var(--indigo)] text-white grid place-items-center disabled:opacity-40 hover:brightness-110 shrink-0"
+          disabled={isSubmitting || !input.trim()}
+          className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-md bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center disabled:opacity-40 hover:brightness-110 shrink-0 active:scale-[0.97]"
         >
-          <ArrowRight size={15} />
+          <ArrowRight size={17} />
         </button>
       </div>
 
-      <div id="voice-status" role="status" aria-live="polite" className={cn('voice-status', status === 'idle' && !disabledReason && 'voice-status-idle')}>
-        {disabledReason ?? errorMessage ?? (isStarting
-          ? 'Đang kết nối micro… Chờ trình duyệt bật nhận giọng nói.'
-          : isListening
-            ? 'Đang nghe. Hãy nói; chạm micro để dừng.'
-            : status === 'stopped'
-              ? 'Đã dừng nghe. Bạn có thể sửa nội dung rồi thêm task.'
-              : 'Chạm micro để nhập bằng giọng nói.')}
-        {errorCode && <span className="block text-xs mt-1">Mã lỗi: {errorCode}</span>}
-      </div>
+      {showVoiceStatus && (
+        <div
+          id="voice-status"
+          role="status"
+          aria-live="polite"
+          className={cn(
+            'py-1.5 text-xs leading-relaxed',
+            errorMessage ? 'text-[var(--rose)]' : 'text-[var(--muted-text)]',
+          )}
+        >
+          {disabledReason ??
+            errorMessage ??
+            (isStarting
+              ? 'Đang kết nối micro… Chờ trình duyệt bật nhận giọng nói.'
+              : isListening
+                ? 'Đang nghe. Hãy nói; chạm micro để dừng.'
+                : 'Đã dừng nghe. Bạn có thể sửa nội dung rồi thêm việc.')}
+        </div>
+      )}
 
       {hasVisibleChips && (
-        <div className="quick-chips border-t border-[var(--border)] py-2 flex flex-wrap items-center gap-1.5">
-          <span className="text-[9px] font-bold tracking-wider text-[var(--faint)] mr-1 uppercase">
-            Smart Parse
+        <div className="border-t border-[var(--border)] py-2 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-semibold text-[var(--muted-text)] mr-1">
+            Đã nhận diện:
           </span>
 
           {effectiveDuration !== null && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--indigo)]/15 text-[var(--indigo)] text-[11px]">
-              <Clock3 size={11} />
-              <span>{formatDurationShort(effectiveDuration)}</span>
+            <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary)] text-xs font-medium">
+              <Clock3 size={12} />
+              <span className="tabnums">{formatDurationShort(effectiveDuration)}</span>
               <button
                 type="button"
-                aria-label="Remove duration"
+                aria-label="Bỏ thời lượng"
                 onClick={() =>
-                  setInput(prev => removePreviewToken(prev, 'duration'))
+                  setInput((prev) => removePreviewToken(prev, 'duration'))
                 }
-                className="hover:opacity-75"
+                className="min-h-7 min-w-7 rounded-full grid place-items-center hover:bg-[var(--primary)]/15"
               >
-                <X size={11} />
+                <X size={12} />
               </button>
             </span>
           )}
 
           {effectiveTime !== null && (
             <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] ${
+              className={cn(
+                'inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full text-xs font-medium',
                 effectiveIsDeadline
                   ? 'bg-[var(--amber)]/15 text-[var(--amber)]'
-                  : 'bg-[var(--indigo)]/15 text-[var(--indigo)]'
-              }`}
+                  : 'bg-[var(--primary)]/12 text-[var(--primary)]',
+              )}
             >
-              <AlarmClock size={11} />
-              <span>
-                {effectiveIsDeadline ? 'Deadline ' : ''}
+              <AlarmClock size={12} />
+              <span className="tabnums">
+                {effectiveIsDeadline ? 'Hạn ' : ''}
                 {effectiveTime}
               </span>
               <button
                 type="button"
-                aria-label="Remove scheduled time"
+                aria-label="Bỏ giờ hẹn"
                 onClick={() =>
-                  setInput(prev => removePreviewToken(prev, 'time'))
+                  setInput((prev) => removePreviewToken(prev, 'time'))
                 }
-                className="hover:opacity-75"
+                className="min-h-7 min-w-7 rounded-full grid place-items-center hover:opacity-75"
               >
-                <X size={11} />
+                <X size={12} />
               </button>
             </span>
           )}
 
           {effectivePriority !== 'none' && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--rose)]/15 text-[var(--rose)] text-[11px]">
-              <Flag size={11} />
-              <span className="capitalize">{effectivePriority}</span>
+            <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--rose)]/12 text-[var(--rose)] text-xs font-medium">
+              <Flag size={12} />
+              <span>
+                {effectivePriority === 'high'
+                  ? 'Cao'
+                  : effectivePriority === 'medium'
+                    ? 'Trung bình'
+                    : 'Thấp'}
+              </span>
               <button
                 type="button"
-                aria-label="Remove priority"
+                aria-label="Bỏ độ ưu tiên"
                 onClick={() =>
-                  setInput(prev => removePreviewToken(prev, 'priority'))
+                  setInput((prev) => removePreviewToken(prev, 'priority'))
                 }
-                className="hover:opacity-75"
+                className="min-h-7 min-w-7 rounded-full grid place-items-center hover:opacity-75"
               >
-                <X size={11} />
+                <X size={12} />
               </button>
             </span>
           )}
 
-          {parsed.matched_tag_names
-            .map((name) => (
-              <span
-                key={name}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--surface-2)] border border-[var(--border)] text-[var(--muted-text)] text-[11px]"
+          {parsed.matched_tag_names.map((name) => (
+            <span
+              key={name}
+              className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] text-xs"
+            >
+              <TagIcon size={12} />
+              <span>#{name}</span>
+              <button
+                type="button"
+                aria-label={`Bỏ nhãn ${name}`}
+                onClick={() =>
+                  setInput((prev) => removePreviewToken(prev, 'tag', name))
+                }
+                className="min-h-7 min-w-7 rounded-full grid place-items-center hover:text-[var(--rose)]"
               >
-                <TagIcon size={11} />
-                <span>#{name}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove tag ${name}`}
-                  onClick={() =>
-                    setInput(prev => removePreviewToken(prev, 'tag', name))
-                  }
-                  className="hover:text-[var(--text)]"
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
+                <X size={12} />
+              </button>
+            </span>
+          ))}
         </div>
       )}
 
-      <div className="quick-presets border-t border-[var(--border)] py-1.5 flex items-center gap-1.5 overflow-x-auto">
-        <span className="text-[9px] font-bold tracking-wider text-[var(--faint)] mr-1 uppercase shrink-0">
-          Quick Set
+      {/* Duration presets + Syntax hints when empty */}
+      <div className="border-t border-[var(--border)] py-2 flex flex-wrap items-center gap-1.5">
+        <span className="text-[11px] font-medium text-[var(--muted-text)] mr-1 shrink-0">
+          Thời lượng:
         </span>
         {DURATION_PRESETS.map((preset) => (
           <button
             key={preset.label}
             type="button"
             onClick={() => appendPreset(preset.text)}
-            className="px-2 py-0.5 rounded border border-[var(--border)] text-[11px] text-[var(--muted-text)] hover:border-[var(--indigo)] hover:text-[var(--text)] shrink-0"
+            className="min-h-9 lg:min-h-7 px-3 lg:px-2.5 rounded-full border border-[var(--border)] bg-[var(--surface-2)] text-xs font-medium text-[var(--text)] hover:border-[var(--primary)] shrink-0"
           >
             {preset.label}
           </button>
         ))}
+
+        {!input.trim() && (
+          <div className="w-full flex flex-wrap items-center gap-1.5 pt-1 text-[11px] text-[var(--faint)]">
+            <span>Gợi ý cú pháp:</span>
+            {SYNTAX_HINTS.map((hint) => (
+              <button
+                key={hint.label}
+                type="button"
+                onClick={() => appendSyntaxHint(hint.snippet)}
+                className="min-h-7 px-2 rounded-md border border-dashed border-[var(--border)] text-[11px] text-[var(--muted-text)] hover:border-[var(--primary)] hover:text-[var(--text)]"
+              >
+                {hint.label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
+
+  if (variant === 'sheet') {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Thêm việc mới"
+        className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end"
+      >
+        <button
+          type="button"
+          aria-label="Đóng"
+          onClick={onClose}
+          className="flex-1 bg-black/45 border-0"
+        />
+        {card}
+      </div>
+    );
+  }
+
+  return card;
 }

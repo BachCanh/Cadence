@@ -1,7 +1,8 @@
 import { sessionElapsedSec } from '@/utils/sessionElapsed';
 import {
   DndContext,
-  PointerSensor,
+  KeyboardSensor,
+  MouseSensor,
   TouchSensor,
   closestCenter,
   useSensor,
@@ -10,14 +11,17 @@ import {
 } from '@dnd-kit/core';
 import {
   SortableContext,
+  sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { format, parseISO } from 'date-fns';
-import { Search, X } from 'lucide-react';
+import { vi } from 'date-fns/locale';
+import { Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useCallback, useMemo, useState, type RefObject } from 'react';
 import { db } from '@/db/dexie';
 import { updateTask, updateTaskSortOrder } from '@/db/repositories/taskRepo';
 import { pauseTimer, startTimer } from '@/engines/timerEngine';
+import type { ToastAction } from '@/hooks/useRuntimeTicker';
 import { cn, formatDurationShort } from '@/lib/utils';
 import type {
   Priority,
@@ -33,6 +37,12 @@ import { SmartQuickAdd } from './SmartQuickAdd';
 import { TaskCard } from './TaskCard';
 
 export type StatusFilter = 'All' | 'Active' | 'Done';
+
+const STATUS_LABELS: Record<StatusFilter, string> = {
+  All: 'Tất cả',
+  Active: 'Chưa xong',
+  Done: 'Đã xong',
+};
 
 export interface TodayViewProps {
   userId: string;
@@ -51,7 +61,7 @@ export interface TodayViewProps {
   focusedTaskId?: string | null;
   onOpenDetail: (taskId: string) => void;
   onOpenFocus: (taskId: string) => void;
-  onNotify: (message: string) => void;
+  onNotify: (message: string, action?: ToastAction) => void;
 }
 
 export function TodayView({
@@ -77,11 +87,16 @@ export function TodayView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
   const [priorityFilter, setPriorityFilter] = useState<Priority | 'all'>('all');
   const [taskModes, setTaskModes] = useState<Record<string, TimerMode>>({});
+  const [showMobileFilter, setShowMobileFilter] = useState(false);
+  const [quickAddSheetOpen, setQuickAddSheetOpen] = useState(false);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, {
       activationConstraint: { delay: 200, tolerance: 5 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
 
@@ -137,32 +152,38 @@ export function TodayView({
   }, [dayTasks, searchQuery, selectedTagFilter, priorityFilter, statusFilter]);
 
   const parsedDate = parseISO(logicalDate);
-  const eyebrowDate = format(parsedDate, 'EEEE, MMMM d').toUpperCase();
+  const dateSubtitle = format(parsedDate, 'EEEE, d MMMM', { locale: vi });
 
-  const handleToggleComplete = useCallback(async (task: Task) => {
-    const isDone = task.status === 'completed';
-    if (!isDone) {
+  const handleToggleComplete = useCallback(
+    async (task: Task) => {
+      const isDone = task.status === 'completed';
+      if (!isDone) {
+        if (activeSessionByTaskId.has(task.id)) {
+          await pauseTimer({ taskId: task.id, now: new Date(), database: db });
+        }
+        await updateTask(
+          task.id,
+          { status: 'completed', completed_at: new Date().toISOString() },
+          db,
+        );
+      } else {
+        await updateTask(task.id, { status: 'todo', completed_at: null }, db);
+      }
+    },
+    [activeSessionByTaskId],
+  );
+
+  const handleToggleTimer = useCallback(
+    async (task: Task) => {
       if (activeSessionByTaskId.has(task.id)) {
         await pauseTimer({ taskId: task.id, now: new Date(), database: db });
+      } else {
+        const mode = taskModes[task.id] ?? 'stopwatch';
+        await startTimer({ taskId: task.id, mode, now: new Date(), database: db });
       }
-      await updateTask(
-        task.id,
-        { status: 'completed', completed_at: new Date().toISOString() },
-        db,
-      );
-    } else {
-      await updateTask(task.id, { status: 'todo', completed_at: null }, db);
-    }
- }, [activeSessionByTaskId]);
-
-  const handleToggleTimer = useCallback(async (task: Task) => {
-    if (activeSessionByTaskId.has(task.id)) {
-      await pauseTimer({ taskId: task.id, now: new Date(), database: db });
-    } else {
-      const mode = taskModes[task.id] ?? 'stopwatch';
-      await startTimer({ taskId: task.id, mode, now: new Date(), database: db });
-    }
- }, [activeSessionByTaskId, taskModes]);
+    },
+    [activeSessionByTaskId, taskModes],
+  );
 
   const handleToggleMode = useCallback((task: Task) => {
     const taskId = task.id;
@@ -173,11 +194,20 @@ export function TodayView({
         [taskId]: current === 'stopwatch' ? 'pomodoro' : 'stopwatch',
       };
     });
- }, []);
+  }, []);
 
-  const openDetail = useCallback((task: Task) => onOpenDetail(task.id), [onOpenDetail]);
-  const openFocus = useCallback((task: Task) => onOpenFocus(task.id), [onOpenFocus]);
-  const sortableTaskIds = useMemo(() => filteredTasks.map(task => task.id), [filteredTasks]);
+  const openDetail = useCallback(
+    (task: Task) => onOpenDetail(task.id),
+    [onOpenDetail],
+  );
+  const openFocus = useCallback(
+    (task: Task) => onOpenFocus(task.id),
+    [onOpenFocus],
+  );
+  const sortableTaskIds = useMemo(
+    () => filteredTasks.map((task) => task.id),
+    [filteredTasks],
+  );
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
@@ -202,73 +232,103 @@ export function TodayView({
     await updateTaskSortOrder(moved.id, nextOrder, db);
   };
 
+  const hasActiveFilter =
+    searchQuery.trim().length > 0 || priorityFilter !== 'all';
+  const filterBarOpen = showMobileFilter || hasActiveFilter;
+  const hasRunningAny = activeSessions.length > 0;
+
   return (
     <div className="today-view">
       {/* Page Heading */}
-      <div className="today-heading flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-        <div>
-          <div className="hidden lg:block text-[10px] font-bold tracking-widest text-[var(--faint)]">
-            YOUR DAY · {eyebrowDate}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4 lg:mb-6">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 className="text-[26px] lg:text-3xl font-bold tracking-tight leading-tight">
+              Hôm nay
+            </h1>
+            <p className="text-xs text-[var(--muted-text)] flex flex-wrap items-center gap-2 mt-1 tabnums">
+              <span className="capitalize">{dateSubtitle}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {completedCount}/{totalCount} xong
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                <strong className="text-[var(--primary)] font-semibold">
+                  {formatDurationShort(totalActualSec)}
+                </strong>
+                {totalTargetSec > 0 && (
+                  <span className="text-[var(--faint)]">
+                    {' '}
+                    / {formatDurationShort(totalTargetSec)}
+                  </span>
+                )}
+              </span>
+            </p>
           </div>
-          <h1 className="text-3xl font-bold tracking-tight mt-1.5 mb-2">
-            Today<span className="text-[var(--indigo)]">.</span>
-          </h1>
-          <p className="text-xs text-[var(--muted-text)] flex items-center gap-2 tabnums">
-            <span>
-              {completedCount}/{totalCount} xong
-            </span>
-            <span>·</span>
-            <span>
-              <strong className="text-[var(--indigo)] font-semibold">
-                {formatDurationShort(totalActualSec)}
-              </strong>{' '}
-              {totalTargetSec > 0 && (
-                <span className="text-[var(--faint)]">
-                  / {formatDurationShort(totalTargetSec)}
-                </span>
-              )}
-            </span>
-          </p>
+
+          <button
+            type="button"
+            aria-label={filterBarOpen ? 'Ẩn tìm kiếm và lọc' : 'Tìm kiếm và lọc'}
+            aria-expanded={filterBarOpen}
+            onClick={() => setShowMobileFilter((v) => !v)}
+            className={cn(
+              'lg:hidden min-h-11 min-w-11 rounded-xl border grid place-items-center shrink-0 transition-colors',
+              filterBarOpen
+                ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)]'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)]',
+            )}
+          >
+            <SlidersHorizontal size={17} />
+          </button>
         </div>
 
-        {/* Search + Priority filter */}
-        <div className="today-search flex items-center gap-2 w-full sm:w-auto">
-          <div className="h-9 sm:h-8 flex-1 sm:flex-none flex items-center gap-1.5 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs focus-within:border-[var(--indigo)]/60 transition-colors">
-            <Search size={13} className="text-[var(--faint)] shrink-0" />
+        {/* Search + Priority filter (always visible on lg, toggleable on mobile) */}
+        <div
+          className={cn(
+            'items-center gap-2 w-full sm:w-auto',
+            filterBarOpen ? 'flex' : 'hidden lg:flex',
+          )}
+        >
+          <div className="min-h-11 lg:min-h-8 flex-1 sm:flex-none flex items-center gap-1.5 px-3 lg:px-2.5 rounded-xl lg:rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs focus-within:border-[var(--primary)] transition-colors">
+            <Search size={14} className="text-[var(--faint)] shrink-0" />
             <input
               ref={searchInputRef}
               type="text"
+              aria-label="Tìm kiếm việc"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm task..."
+              placeholder="Tìm việc..."
               className="w-full sm:w-36 bg-transparent border-0 outline-none text-xs text-[var(--text)] placeholder:text-[var(--faint)]"
             />
-            <span aria-hidden="true" className="hidden lg:inline text-[var(--faint)]">(/)</span>
+            <span aria-hidden="true" className="hidden lg:inline text-[var(--faint)]">
+              (/)
+            </span>
             {searchQuery && (
               <button
                 type="button"
-                aria-label="Clear search"
+                aria-label="Xóa tìm kiếm"
                 onClick={() => setSearchQuery('')}
-                className="text-[var(--faint)] hover:text-[var(--text)]"
+                className="min-h-8 min-w-8 grid place-items-center text-[var(--faint)] hover:text-[var(--text)]"
               >
-                <X size={12} />
+                <X size={14} />
               </button>
             )}
           </div>
 
           <select
-            aria-label="Filter by priority"
+            aria-label="Lọc theo độ ưu tiên"
             value={priorityFilter}
             onChange={(e) =>
               setPriorityFilter(e.target.value as Priority | 'all')
             }
-            className="h-9 sm:h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--muted-text)] outline-none shrink-0"
+            className="min-h-11 lg:min-h-8 px-3 lg:px-2.5 rounded-xl lg:rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] outline-none shrink-0"
           >
-            <option value="all">All Priority</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-            <option value="none">None</option>
+            <option value="all">Mọi ưu tiên</option>
+            <option value="high">Cao</option>
+            <option value="medium">Trung bình</option>
+            <option value="low">Thấp</option>
+            <option value="none">Không có</option>
           </select>
         </div>
       </div>
@@ -277,55 +337,101 @@ export function TodayView({
       <CarryOverBanner
         userId={userId}
         logicalDate={logicalDate}
-        onMoved={(count) => onNotify(`Đã chuyển ${count} task sang hôm nay`)}
+        onMoved={(count) => onNotify(`Đã chuyển ${count} việc sang hôm nay`)}
       />
 
-      {/* Smart Quick Add */}
-      <SmartQuickAdd
-        userId={userId}
-        logicalDate={logicalDate}
-        tags={tags}
-        voiceLang={voiceLang}
-        isOnline={isOnline}
-        inputRef={quickAddInputRef}
-        onTaskCreated={() => onNotify('Đã thêm task vào Today')}
-      />
+      {/* Desktop Inline Smart Quick Add */}
+      <div className="hidden lg:block">
+        <SmartQuickAdd
+          userId={userId}
+          logicalDate={logicalDate}
+          tags={tags}
+          voiceLang={voiceLang}
+          isOnline={isOnline}
+          inputRef={quickAddInputRef}
+          variant="inline"
+          onTaskCreated={() => onNotify('Đã thêm việc vào Hôm nay')}
+        />
+      </div>
+
+      {/* Mobile Horizontal Tag Filter Strip */}
+      {tags.length > 0 && (
+        <div
+          aria-label="Lọc theo nhãn"
+          className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-2"
+        >
+          <button
+            type="button"
+            onClick={() => onSelectTagFilter(null)}
+            className={cn(
+              'min-h-9 px-3 rounded-full border text-xs font-medium shrink-0 transition-colors',
+              selectedTagFilter === null
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-ink)]'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)]',
+            )}
+          >
+            Tất cả
+          </button>
+          {tags.map((tag) => {
+            const active = selectedTagFilter === tag.id;
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                onClick={() => onSelectTagFilter(active ? null : tag.id)}
+                className={cn(
+                  'min-h-9 px-3 rounded-full border inline-flex items-center gap-1.5 text-xs font-medium shrink-0 transition-colors',
+                  active
+                    ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)]'
+                    : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)]',
+                )}
+              >
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: tag.color }}
+                />
+                <span>{tag.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Toolbar */}
-      <div className="today-toolbar flex flex-wrap items-center justify-between gap-2 mb-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-bold tracking-wider text-[var(--muted-text)] uppercase">
-            Tasks
+          <span className="text-xs font-semibold text-[var(--muted-text)]">
+            Danh sách việc
           </span>
-          <span className="px-1.5 py-0.5 rounded bg-[var(--surface-2)] text-[10px] font-medium tabnums">
+          <span className="px-2 py-0.5 rounded-full bg-[var(--surface-2)] text-[11px] font-semibold tabnums">
             {filteredTasks.length}
           </span>
           {selectedTagFilter && tagsById.has(selectedTagFilter) && (
             <button
               type="button"
               onClick={() => onSelectTagFilter(null)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-[10px] text-[var(--text)]"
+              className="hidden lg:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-xs text-[var(--text)]"
             >
               <span>#{tagsById.get(selectedTagFilter)?.name}</span>
-              <X size={10} />
+              <X size={12} />
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="inline-flex p-0.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
           {(['All', 'Active', 'Done'] as const).map((tab) => (
             <button
               key={tab}
               type="button"
               onClick={() => setStatusFilter(tab)}
               className={cn(
-                'px-2.5 py-1 rounded-md text-xs transition-colors',
+                'min-h-9 lg:min-h-7 px-3 lg:px-2.5 rounded-[10px] lg:rounded-md text-xs transition-colors',
                 statusFilter === tab
-                  ? 'bg-[var(--surface-2)] text-[var(--text)] font-medium'
-                  : 'text-[var(--faint)] hover:text-[var(--text)]',
+                  ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-xs'
+                  : 'text-[var(--muted-text)] hover:text-[var(--text)]',
               )}
             >
-              {tab}
+              {STATUS_LABELS[tab]}
             </button>
           ))}
         </div>
@@ -366,13 +472,44 @@ export function TodayView({
             })}
 
             {filteredTasks.length === 0 && (
-              <div className="py-12 text-center text-xs text-[var(--muted-text)]">
-                Không có task nào phù hợp. Hãy thêm task mới ở trên.
+              <div className="py-14 text-center text-xs text-[var(--muted-text)]">
+                Chưa có việc nào phù hợp. Bấm <strong>+ Thêm việc</strong> để tạo mới.
               </div>
             )}
           </div>
         </SortableContext>
       </DndContext>
+
+      {/* Mobile Thumb-Zone Quick Add FAB */}
+      <button
+        type="button"
+        aria-label="Thêm việc mới"
+        onClick={() => setQuickAddSheetOpen(true)}
+        className={cn(
+          'lg:hidden fixed right-4 z-30 min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-semibold text-sm inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(14,13,11,0.22)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] active:scale-[0.97] transition-transform',
+          hasRunningAny
+            ? 'bottom-[calc(8.25rem+env(safe-area-inset-bottom))]'
+            : 'bottom-[calc(4.65rem+env(safe-area-inset-bottom))]',
+        )}
+      >
+        <Plus size={18} strokeWidth={2.5} />
+        <span>Thêm việc</span>
+      </button>
+
+      {/* Mobile Quick Add Bottom Sheet */}
+      {quickAddSheetOpen && (
+        <SmartQuickAdd
+          userId={userId}
+          logicalDate={logicalDate}
+          tags={tags}
+          voiceLang={voiceLang}
+          isOnline={isOnline}
+          inputRef={quickAddInputRef}
+          variant="sheet"
+          onClose={() => setQuickAddSheetOpen(false)}
+          onTaskCreated={() => onNotify('Đã thêm việc vào Hôm nay')}
+        />
+      )}
     </div>
   );
 }

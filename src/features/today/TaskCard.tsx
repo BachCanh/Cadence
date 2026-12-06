@@ -33,10 +33,10 @@ export interface TaskCardProps {
 }
 
 const PRIORITY_BORDER: Record<Task['priority'], string> = {
-  high: 'border-[var(--rose)]',
-  medium: 'border-[var(--amber)]',
-  low: 'border-[var(--indigo)]',
-  none: 'border-[var(--faint)]',
+  high: 'border-[var(--rose)] border-2',
+  medium: 'border-[var(--amber)] border-2',
+  low: 'border-[var(--primary)] border-2',
+  none: 'border-[var(--faint)] border-[1.5px]',
 };
 
 function TaskCardContent({
@@ -73,13 +73,13 @@ function TaskCardContent({
   const overtimeSec =
     targetSec !== null && elapsedSec > targetSec ? elapsedSec - targetSec : 0;
 
-  const progressPct =
+  const progressRatio =
     targetSec !== null && targetSec > 0
-      ? Math.min(100, (elapsedSec / targetSec) * 100)
+      ? Math.min(1, elapsedSec / targetSec)
       : isCompleted
-        ? 100
+        ? 1
         : isRunning
-          ? 35
+          ? 0.35
           : 0;
 
   const subtasksTotal = task.subtasks.length;
@@ -91,69 +91,79 @@ function TaskCardContent({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'task-card group relative flex flex-col lg:flex-row lg:items-center gap-2 sm:gap-2.5 px-2 sm:px-2.5 py-3 border-b border-[var(--border)] transition-colors hover:bg-[var(--surface)]/60',
+        'group relative flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-3 px-2 lg:px-3 py-3 border-b border-[var(--border)] transition-colors hover:bg-[var(--surface)]/70',
         isCompleted && 'opacity-75',
-        isSelected && 'bg-[var(--surface)] ring-1 ring-inset ring-[var(--indigo)]/50',
-        isDragging && 'z-20 bg-[var(--surface)] shadow-lg opacity-90',
+        isSelected && 'bg-[var(--surface)] ring-1 ring-inset ring-[var(--primary)]/60',
+        isDragging && 'z-20 bg-[var(--surface)] shadow-lg opacity-95 rounded-xl',
       )}
     >
-      {/* Top/Left Group: Drag Handle + Checkbox + Title & Metadata */}
-      <div className="task-main flex items-start lg:items-center gap-2 lg:gap-2.5 flex-1 min-w-0">
+      {/* Top/Left Group: Slim Drag Handle + 44px Checkbox + Title & Metadata */}
+      <div className="flex items-start lg:items-center gap-1 lg:gap-2 flex-1 min-w-0">
         {/* Dedicated Drag Handle */}
         <button
           type="button"
           aria-label="Kéo để sắp xếp"
           {...attributes}
           {...listeners}
-          className="drag-handle touch-none cursor-grab active:cursor-grabbing text-[var(--faint)] opacity-60 sm:opacity-30 sm:group-hover:opacity-80 p-0.5 mt-0.5 sm:mt-0 shrink-0"
+          className="touch-none cursor-grab active:cursor-grabbing w-7 min-h-11 lg:w-6 lg:min-h-7 grid place-items-center text-[var(--faint)] opacity-70 lg:opacity-35 lg:group-hover:opacity-85 shrink-0"
         >
-          <GripVertical size={14} />
+          <GripVertical size={15} />
         </button>
 
-        {/* Priority-colored circular checkbox */}
+        {/* Priority-colored circular checkbox with 44px hit-area */}
         <button
           type="button"
-          aria-label={isCompleted ? 'Đánh dấu chưa xong' : 'Hoàn thành task'}
+          aria-label={isCompleted ? 'Đánh dấu chưa xong' : 'Hoàn thành việc'}
           onClick={(e) => {
             e.stopPropagation();
             onToggleComplete(task);
           }}
-          className={cn(
-            'task-check w-[18px] h-[18px] mt-0.5 sm:mt-0 rounded-full border grid place-items-center shrink-0 transition-colors',
-            isCompleted
-              ? 'bg-[var(--green)] border-[var(--green)] text-white'
-              : PRIORITY_BORDER[task.priority],
-          )}
+          className="min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 -ml-1 lg:ml-0 grid place-items-center shrink-0"
         >
-          {isCompleted && <Check size={12} />}
+          <span
+            className={cn(
+              'w-[22px] h-[22px] lg:w-[18px] lg:h-[18px] rounded-full grid place-items-center transition-colors',
+              isCompleted
+                ? 'bg-[var(--green)] border border-[var(--green)] text-[var(--green-ink)]'
+                : PRIORITY_BORDER[task.priority],
+            )}
+          >
+            {isCompleted && <Check size={13} strokeWidth={2.5} />}
+          </span>
         </button>
 
         {/* Main clickable title + metadata */}
         <button
           type="button"
           onClick={() => onOpenDetail(task)}
-          className="flex-1 min-w-0 text-left flex flex-col gap-1"
+          className="flex-1 min-w-0 py-1.5 text-left flex flex-col gap-1.5"
         >
           <div
             className={cn(
-              'task-title text-[13px] font-medium leading-snug line-clamp-2 lg:line-clamp-none lg:truncate',
+              'text-[15px] lg:text-[13px] font-medium leading-snug line-clamp-3 lg:line-clamp-none lg:truncate text-[var(--text)]',
               isCompleted && 'line-through text-[var(--muted-text)]',
             )}
           >
             {task.title}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--faint)]">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs lg:text-[11px] text-[var(--muted-text)]">
+            {preferredMode === 'pomodoro' && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[var(--primary)]/12 text-[var(--primary)] font-semibold text-[11px]">
+                Pomo
+              </span>
+            )}
+
             {task.tag_ids.map((tid) => {
               const tag = tagsById.get(tid);
               if (!tag) return null;
               return (
                 <span
                   key={tag.id}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border border-[var(--border)] text-[10px] text-[var(--muted-text)]"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--surface-2)]/60 text-[11px] text-[var(--text)]"
                 >
                   <span
-                    className="w-1.5 h-1.5 rounded-full"
+                    className="w-2 h-2 rounded-full shrink-0"
                     style={{ backgroundColor: tag.color }}
                   />
                   {tag.name}
@@ -165,13 +175,13 @@ function TaskCardContent({
               <span
                 className={cn(
                   'inline-flex items-center gap-1',
-                  task.is_deadline && 'text-[var(--rose)] font-medium',
+                  task.is_deadline && 'text-[var(--rose)] font-semibold',
                 )}
               >
                 {task.is_deadline ? (
-                  <AlarmClock size={11} />
+                  <AlarmClock size={12} />
                 ) : (
-                  <Clock3 size={11} />
+                  <Clock3 size={12} />
                 )}
                 <span className="tabnums">{task.scheduled_time}</span>
               </span>
@@ -179,7 +189,7 @@ function TaskCardContent({
 
             {subtasksTotal > 0 && (
               <span className="inline-flex items-center gap-1 tabnums">
-                <CheckCheck size={11} />
+                <CheckCheck size={12} />
                 <span>
                   {subtasksDone}/{subtasksTotal}
                 </span>
@@ -189,14 +199,14 @@ function TaskCardContent({
             {task.recurring_rule_id !== null && (
               <span
                 className="inline-flex items-center gap-0.5"
-                title="Task lặp lại"
+                title="Việc lặp lại"
               >
-                <Repeat size={11} />
+                <Repeat size={12} />
               </span>
             )}
 
             {prevLoggedLabel && (
-              <span className="text-[10px] text-[var(--muted-text)]">
+              <span className="text-[11px] text-[var(--muted-text)]">
                 · {prevLoggedLabel}
               </span>
             )}
@@ -204,15 +214,15 @@ function TaskCardContent({
         </button>
       </div>
 
-      {/* Bottom/Right Group: Timer Readout + Controls */}
-      <div className="task-actions flex items-center justify-between lg:justify-end gap-2 pl-7 lg:pl-0 shrink-0">
+      {/* Bottom/Right Group: Timer Readout + Streamlined Controls */}
+      <div className="flex items-center justify-between lg:justify-end gap-2 pl-11 lg:pl-0 shrink-0">
         {/* Timer readout */}
-        <div className="flex flex-row sm:flex-col items-baseline sm:items-end gap-1.5 sm:gap-0 min-w-[68px] sm:min-w-[82px] shrink-0">
+        <div className="flex flex-row lg:flex-col items-baseline lg:items-end gap-1.5 lg:gap-0 min-w-[74px] lg:min-w-[84px] shrink-0">
           <span
             className={cn(
               'text-xs font-semibold tabnums',
               isRunning
-                ? 'text-[var(--indigo)]'
+                ? 'text-[var(--primary)]'
                 : isCompleted
                   ? 'text-[var(--green)]'
                   : 'text-[var(--text)]',
@@ -220,33 +230,39 @@ function TaskCardContent({
           >
             {formatClock(elapsedSec)}
           </span>
-          <span className="text-[10px] text-[var(--faint)] tabnums">
-            {targetSec !== null ? `/ ${formatClock(targetSec)}` : preferredMode}
+          <span className="text-[11px] text-[var(--faint)] tabnums">
+            {targetSec !== null
+              ? `/ ${formatClock(targetSec)}`
+              : preferredMode === 'pomodoro'
+                ? 'Pomodoro'
+                : 'Bấm giờ'}
           </span>
           {isOvertime && overtimeSec > 0 && (
-            <span className="text-[10px] font-medium text-[var(--amber)] tabnums">
-              +{Math.ceil(overtimeSec / 60)}m OT
+            <span className="text-[11px] font-semibold text-[var(--amber)] tabnums">
+              +{Math.ceil(overtimeSec / 60)}p OT
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
-          {/* Mode toggle (Stopwatch / Pomodoro) */}
+        <div className="flex items-center gap-2 lg:gap-1.5">
+          {/* Desktop quick mode toggle (Stopwatch / Pomodoro); on mobile available in Focus Mode */}
           <button
             type="button"
-            aria-label="Chuyển chế độ Stopwatch / Pomodoro"
+            aria-label="Chuyển chế độ Bấm giờ / Pomodoro"
             aria-pressed={preferredMode === 'pomodoro'}
             title={
-              preferredMode === 'pomodoro' ? 'Pomodoro mode' : 'Stopwatch mode'
+              preferredMode === 'pomodoro'
+                ? 'Chế độ Pomodoro'
+                : 'Chế độ Bấm giờ'
             }
             onClick={(e) => {
               e.stopPropagation();
               onToggleMode(task);
             }}
             className={cn(
-              'w-8 h-8 sm:w-7 sm:h-7 rounded-md grid place-items-center shrink-0 transition-colors',
+              'hidden lg:grid w-7 h-7 rounded-md place-items-center shrink-0 transition-colors',
               preferredMode === 'pomodoro'
-                ? 'text-[var(--indigo)] bg-[var(--indigo)]/10'
+                ? 'text-[var(--primary)] bg-[var(--primary)]/12'
                 : 'text-[var(--faint)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]',
             )}
           >
@@ -257,54 +273,55 @@ function TaskCardContent({
             )}
           </button>
 
-          {/* Play/Pause button (always visible on Desktop & Mobile) */}
+          {/* Prominent Play/Pause button */}
           <button
             type="button"
-            aria-label={isRunning ? 'Pause timer' : 'Start timer'}
+            aria-label={isRunning ? 'Tạm dừng đồng hồ' : 'Bắt đầu đồng hồ'}
             onClick={(e) => {
               e.stopPropagation();
               onToggleTimer(task);
             }}
             className={cn(
-              'w-8 h-8 sm:w-7 sm:h-7 rounded-md border grid place-items-center shrink-0 transition-colors',
+              'min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-lg border grid place-items-center shrink-0 transition-colors active:scale-[0.97]',
               isRunning
-                ? 'border-[var(--indigo)]/40 bg-[var(--indigo)]/15 text-[var(--indigo)]'
-                : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--indigo)]/50',
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-ink)]'
+                : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--primary)]',
             )}
           >
             {isRunning ? (
-              <Pause size={13} fill="currentColor" />
+              <Pause size={16} fill="currentColor" />
             ) : (
-              <Play size={13} fill="currentColor" />
+              <Play size={16} fill="currentColor" />
             )}
           </button>
 
           {/* Focus Mode button */}
           <button
             type="button"
-            aria-label="Mở Focus Mode"
+            aria-label="Mở chế độ tập trung"
             onClick={(e) => {
               e.stopPropagation();
               onOpenFocus(task);
             }}
-            className="w-8 h-8 sm:w-7 sm:h-7 rounded-md grid place-items-center text-[var(--faint)] hover:text-[var(--indigo)] hover:bg-[var(--surface-2)] shrink-0"
+            className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-lg grid place-items-center text-[var(--muted-text)] hover:text-[var(--primary)] hover:bg-[var(--surface-2)] shrink-0"
           >
-            <Focus size={14} />
+            <Focus size={17} />
           </button>
         </div>
       </div>
 
-      {/* 2px bottom progress bar */}
+      {/* 2px GPU-accelerated bottom progress bar */}
       <div
+        aria-hidden="true"
         className={cn(
-          'absolute bottom-0 left-0 h-[2px] transition-all duration-300',
+          'absolute bottom-0 left-0 right-0 h-[2px] origin-left transition-transform duration-200',
           isCompleted
             ? 'bg-[var(--green)]'
             : isOvertime
               ? 'bg-[var(--amber)]'
-              : 'bg-[var(--indigo)]',
+              : 'bg-[var(--primary)]',
         )}
-        style={{ width: `${progressPct}%` }}
+        style={{ transform: `scaleX(${progressRatio})` }}
       />
     </article>
   );

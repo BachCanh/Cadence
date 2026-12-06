@@ -74,35 +74,35 @@ export function CarryOverBanner({
   };
 
   return (
-    <div className="mb-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3">
-      <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center gap-2.5 sm:gap-3">
-        <div className="w-8 h-8 rounded-lg bg-[var(--surface-2)] text-[var(--muted-text)] grid place-items-center shrink-0">
-          <ArrowDown size={15} />
+    <div className="mb-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3">
+      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3">
+        <div className="w-9 h-9 rounded-xl bg-[var(--surface-2)] text-[var(--primary)] grid place-items-center shrink-0">
+          <ArrowDown size={16} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="text-xs font-semibold text-[var(--text)]">
-            {candidates.tasks.length} task chưa hoàn thành từ {candidates.sourceDate}
+            {candidates.tasks.length} việc chưa xong từ {candidates.sourceDate}
           </div>
           <div className="text-[11px] text-[var(--muted-text)]">
-            Chuyển sang hôm nay và giữ lịch sử ngày cũ
+            Chuyển sang hôm nay và giữ nguyên lịch sử ngày cũ
           </div>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end pl-10 sm:pl-0 shrink-0">
+        <div className="flex items-center gap-1.5 w-full sm:w-auto justify-end shrink-0">
           <button
             type="button"
             onClick={() => setReviewOpen((o) => !o)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--indigo)] hover:underline shrink-0"
+            className="inline-flex items-center gap-1.5 min-h-10 lg:min-h-8 px-3 rounded-xl bg-[var(--surface-2)] text-xs font-semibold text-[var(--primary)] hover:brightness-105 shrink-0"
           >
-            <span>Review &amp; Move</span>
-            <ArrowRight size={13} />
+            <span>{reviewOpen ? 'Thu gọn' : 'Xem & chuyển'}</span>
+            <ArrowRight size={14} />
           </button>
           <button
             type="button"
-            aria-label="Dismiss carry-over banner"
+            aria-label="Ẩn thông báo việc chuyển tiếp"
             onClick={() => setDismissedDate(logicalDate)}
-            className="text-[var(--faint)] hover:text-[var(--text)] p-1"
+            className="min-h-10 min-w-10 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--faint)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
           >
-            <X size={14} />
+            <X size={15} />
           </button>
         </div>
       </div>
@@ -117,21 +117,23 @@ export function CarryOverBanner({
                 key={task.id}
                 type="button"
                 onClick={() => toggleSelect(task.id)}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)]/60 hover:bg-[var(--surface-2)] text-left"
+                className="w-full min-h-11 flex items-center gap-3 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/70 hover:bg-[var(--surface-2)] text-left"
               >
                 <span
-                  className={`w-4 h-4 rounded border grid place-items-center shrink-0 ${
+                  className={`w-5 h-5 rounded-md border grid place-items-center shrink-0 ${
                     checked
-                      ? 'bg-[var(--indigo)] border-[var(--indigo)] text-white'
+                      ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-ink)]'
                       : 'border-[var(--faint)]'
                   }`}
                 >
-                  {checked && <Check size={11} />}
+                  {checked && <Check size={12} />}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium truncate">{task.title}</div>
+                  <div className="text-xs font-medium truncate text-[var(--text)]">
+                    {task.title}
+                  </div>
                   {prevLabel && (
-                    <div className="text-[10px] text-[var(--faint)]">
+                    <div className="text-[11px] text-[var(--muted-text)]">
                       {prevLabel}
                     </div>
                   )}
@@ -154,7 +156,7 @@ export function CarryOverBanner({
               disabled={selectedIds.length === 0 || submitting}
               onClick={() => void handleConfirmMove()}
             >
-              Chuyển {selectedIds.length} task sang hôm nay
+              Chuyển {selectedIds.length} việc sang hôm nay
             </Button>
           </div>
         </div>
