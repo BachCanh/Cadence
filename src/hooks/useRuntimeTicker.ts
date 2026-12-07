@@ -16,11 +16,7 @@ import {
 } from '@/engines/timerEngine';
 import type { UserSettings } from '@/types/models';
 import { sendLocalNotification } from '@/utils/notifications';
-import {
-  playPomodoroChime,
-  playStretchChime,
-  playTaskCompleteChime,
-} from '@/utils/sound';
+import { playTaskCompleteChime } from '@/utils/sound';
 
 export interface ToastAction {
   label: string;
@@ -121,7 +117,6 @@ export function useRuntimeTicker(
 
         if (stale()) return;
         if (result.event === 'target_reached' && result.task) {
-          if (soundEnabled) playTaskCompleteChime();
           void sendLocalNotification(
             'Hoàn thành mục tiêu',
             `Đã đạt mục tiêu cho "${result.task.title}"`,
@@ -146,7 +141,6 @@ export function useRuntimeTicker(
             10000,
           );
         } else if (result.event === 'pomo_work_completed' && result.task) {
-          if (soundEnabled) playPomodoroChime();
           const breakLabel =
             result.pomoState?.phase === 'long_break' ? 'nghỉ dài' : 'nghỉ ngắn';
           void sendLocalNotification(
@@ -158,7 +152,6 @@ export function useRuntimeTicker(
             tone: 'info',
           });
         } else if (result.event === 'pomo_break_completed' && result.task) {
-          if (soundEnabled) playPomodoroChime();
           void sendLocalNotification(
             'Hết giờ nghỉ Pomodoro',
             `Sẵn sàng quay lại "${result.task.title}"`,
@@ -241,13 +234,11 @@ export function useRuntimeTicker(
       const stretchTick = await evaluateStretchTick(userId, nowDate, db);
       if (stale()) return;
       if (stretchTick.event === 'stretch_prompt') {
-        if (soundEnabled) playStretchChime();
         void sendLocalNotification(
           'Đến lúc đứng dậy giãn cơ!',
           'Bạn đã ngồi làm việc liên tục đủ thời gian cấu hình.',
         );
       } else if (stretchTick.event === 'stretch_break_completed') {
-        if (soundEnabled) playStretchChime();
         void sendLocalNotification(
           'Hết giờ nghỉ giãn cơ',
           'Bạn có thể quay lại làm việc ngay.',

@@ -262,6 +262,9 @@ export async function importBackupJson(
     if (mode === 'replace') {
       await database.pomo_runtime_state.where('user_id').equals(userId).delete();
       await database.stretch_runtime_state.where('user_id').equals(userId).delete();
+      // Retain device preferences, but never replay alarms for the replaced work graph.
+      const audio = await database.audio_runtime_state.get(userId);
+      if (audio) await database.audio_runtime_state.put({ ...audio, alarms: [], lease: null });
       // Durable offline intent: enumerate even cloud-only IDs before the next pull.
       const marker = await database.sync_outbox.where('[table_name+record_id]').equals(['user_settings', userId]).first();
       if (marker?.id !== undefined) {

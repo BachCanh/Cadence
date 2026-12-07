@@ -19,7 +19,7 @@ describe('Cadence Data Layer (Dexie Schema v1.1, Seed & Outbox)', () => {
     await testDb.delete();
   });
 
-  it('initializes all 9 object stores (6 synced + 3 local-only)', async () => {
+  it('initializes all 10 object stores (6 synced + 4 local-only)', async () => {
     await testDb.open();
 
     const tableNames = testDb.tables.map((t) => t.name).sort();
@@ -34,6 +34,7 @@ describe('Cadence Data Layer (Dexie Schema v1.1, Seed & Outbox)', () => {
         'sync_outbox',
         'stretch_runtime_state',
         'pomo_runtime_state',
+        'audio_runtime_state',
       ].sort(),
     );
   });

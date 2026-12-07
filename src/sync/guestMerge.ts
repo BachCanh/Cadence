@@ -34,8 +34,14 @@ export async function mergeGuestDataToUser(
       database.sync_outbox,
       database.stretch_runtime_state,
       database.pomo_runtime_state,
+      database.audio_runtime_state,
     ],
     async () => {
+      const guestAudio = await database.audio_runtime_state.get(LOCAL_GUEST_USER_ID);
+      if (guestAudio && !await database.audio_runtime_state.get(userId)) {
+        await database.audio_runtime_state.put({ ...guestAudio, user_id: userId, alarms: [], lease: null });
+      }
+      await database.audio_runtime_state.delete(LOCAL_GUEST_USER_ID);
       // Move Guest runtime with its work graph, leaving the next Guest session clean.
       for (const runtime of await database.pomo_runtime_state.where('user_id').equals(LOCAL_GUEST_USER_ID).toArray()) {
         await database.pomo_runtime_state.put({ ...runtime, user_id: userId });

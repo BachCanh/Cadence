@@ -155,7 +155,7 @@ it('F24 scheduled receipts survive reload, claim once across connections, and a 
   expect(await evaluateScheduledTimeAlerts({ ...input, database: db })).toEqual([]);
 });
 
-it('F24 v2 → v3 migration retains paused runtime and initializes local notification receipts', async () => {
+it('F24 v2 → latest migration retains paused runtime and initializes local notification receipts', async () => {
   const reference = new CadenceDB('wave2-schema-reference');
   const schema = Object.fromEntries(reference.tables.map(table => [table.name,
     [table.schema.primKey.src, ...table.schema.indexes.map(index => index.src)].join(',')]));
@@ -167,5 +167,5 @@ it('F24 v2 → v3 migration retains paused runtime and initializes local notific
   old.close();
   const upgraded = new CadenceDB(name); connections.push(upgraded); await upgraded.open();
   expect(await upgraded.stretch_runtime_state.get(U)).toMatchObject({ status: 'resting', paused_task_ids: ['retained-task'], scheduled_alert_receipts: [] });
-  expect(upgraded.verno).toBe(3); reference.close();
+  expect(upgraded.verno).toBe(4); reference.close();
 });

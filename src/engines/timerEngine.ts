@@ -1,6 +1,7 @@
 import { sessionElapsedSec } from '../utils/sessionElapsed';
 import { type CadenceDB, db } from '../db/dexie';
 import { enqueueOutbox } from '../db/repositories/outbox';
+import { dismissAlarms, enqueueAlarm } from '../db/repositories/audioRepo';
 import type {
   PomoRuntimeState,
   Task,
@@ -157,12 +158,15 @@ export async function startTimer(
       database.user_settings,
       database.pomo_runtime_state,
       database.sync_outbox,
+      database.audio_runtime_state,
     ],
     async () => {
       const task = await database.tasks.get(input.taskId);
       if (!task || task.deleted_at !== null) {
         throw new Error(`Task not found: ${input.taskId}`);
       }
+
+      await dismissAlarms(task.user_id, { taskId: task.id }, database, nowDate.getTime());
 
       const taskSessions = (
         await database.time_sessions
@@ -369,6 +373,7 @@ export async function evaluateTimerTick(
       database.user_settings,
       database.pomo_runtime_state,
       database.sync_outbox,
+      database.audio_runtime_state,
     ],
     async () => {
       const task = await database.tasks.get(taskId);
@@ -438,6 +443,11 @@ export async function evaluateTimerTick(
 
           await database.pomo_runtime_state.delete(taskId);
 
+          await enqueueAlarm(database, task.user_id, {
+            id: `target/${active.id}`, kind: 'target_reached', task_id: taskId,
+            message: `Đã đạt mục tiêu: ${task.title}`, created_at: nowMs,
+          });
+
           return {
             event: 'target_reached',
             task: updatedTask,
@@ -478,6 +488,11 @@ export async function evaluateTimerTick(
 
             await database.pomo_runtime_state.put(nextPomoState);
 
+            await enqueueAlarm(database, task.user_id, {
+              id: `pomo-work/${active.id}`, kind: 'pomo_work_completed', task_id: taskId,
+              message: `Đến giờ ${isLongBreak ? 'nghỉ dài' : 'nghỉ ngắn'}: ${task.title}`, created_at: nowMs,
+            });
+
             return {
               event: 'pomo_work_completed',
               task,
@@ -504,6 +519,10 @@ export async function evaluateTimerTick(
         );
         if (breakElapsed >= pomoState.phase_target_sec && !pomoState.break_notified_at) {
           await database.pomo_runtime_state.update(taskId, { break_notified_at: nowIso });
+          await enqueueAlarm(database, task.user_id, {
+            id: `pomo-break/${taskId}/${pomoState.phase_started_at}`, kind: 'pomo_break_completed', task_id: taskId,
+            message: `Hết giờ nghỉ Pomodoro: ${task.title}`, created_at: nowMs,
+          });
           return {
             event: 'pomo_break_completed',
             task,
@@ -524,7 +543,11 @@ export async function skipPomodoroBreak(
   taskId: string,
   database: CadenceDB = db,
 ): Promise<PomodoroBreakResolution> {
-  await database.pomo_runtime_state.delete(taskId);
+  await database.transaction('rw', [database.tasks, database.pomo_runtime_state, database.audio_runtime_state], async () => {
+    const task = await database.tasks.get(taskId);
+    await database.pomo_runtime_state.delete(taskId);
+    if (task) await dismissAlarms(task.user_id, { taskId }, database);
+  });
   return { shouldResetStretch: false };
 }
 
@@ -536,7 +559,7 @@ export async function completePomodoroBreak(
   database: CadenceDB = db,
   now: Date | string = new Date(),
 ): Promise<PomodoroBreakResolution> {
-  return database.transaction('rw', database.pomo_runtime_state, async () => {
+  return database.transaction('rw', [database.tasks, database.pomo_runtime_state, database.audio_runtime_state], async () => {
     const existing = await database.pomo_runtime_state.get(taskId);
     const wasBreak =
       existing !== undefined &&
@@ -545,6 +568,8 @@ export async function completePomodoroBreak(
 
     if (wasBreak) {
       await database.pomo_runtime_state.delete(taskId);
+      const task = await database.tasks.get(taskId);
+      if (task) await dismissAlarms(task.user_id, { taskId }, database, toDate(now).getTime());
     }
 
     return { shouldResetStretch: wasBreak };

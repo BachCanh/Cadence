@@ -2,6 +2,7 @@ import type { Priority, Subtask, Task, TaskStatus } from '../../types/models';
 import { getMidSortOrder } from '../../utils/format';
 import { type CadenceDB, db } from '../dexie';
 import { enqueueOutbox } from './outbox';
+import { dismissAlarms } from './audioRepo';
 
 export interface CreateTaskInput {
   id?: string;
@@ -123,7 +124,7 @@ export async function updateTask(
 ): Promise<Task | null> {
   return database.transaction(
     'rw',
-    [database.tasks, database.sync_outbox],
+    [database.tasks, database.sync_outbox, database.audio_runtime_state],
     async () => {
       const existing = await database.tasks.get(taskId);
       if (!existing || existing.deleted_at !== null) {
@@ -139,6 +140,7 @@ export async function updateTask(
       };
 
       await database.tasks.put(updated);
+      if (patch.status !== undefined) await dismissAlarms(existing.user_id, { taskId }, database, Date.parse(nowIso));
       await enqueueOutbox(database, {
         userId: existing.user_id,
         tableName: 'tasks',
@@ -159,7 +161,7 @@ export async function softDeleteTask(
 ): Promise<boolean> {
   return database.transaction(
     'rw',
-    [database.tasks, database.sync_outbox],
+    [database.tasks, database.sync_outbox, database.audio_runtime_state],
     async () => {
       const existing = await database.tasks.get(taskId);
       if (!existing || existing.deleted_at !== null) {
@@ -170,6 +172,8 @@ export async function softDeleteTask(
         deleted_at: nowIso,
         updated_at: nowIso,
       });
+
+      await dismissAlarms(existing.user_id, { taskId }, database, Date.parse(nowIso));
 
       await enqueueOutbox(database, {
         userId: existing.user_id,

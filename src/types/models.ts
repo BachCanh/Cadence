@@ -152,7 +152,7 @@ export interface StretchLog {
   deleted_at: string | null;
 }
 
-// --- 3 Local-Only Tables (IndexedDB only, never synced) ---
+// --- Local-Only Tables (IndexedDB only, never synced; audio types in audio.ts) ---
 
 export interface SyncOutboxItem {
   id?: number;

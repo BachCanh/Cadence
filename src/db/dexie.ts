@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { AudioRuntimeState } from '../types/audio';
 import type {
   PomoRuntimeState,
   RecurringRule,
@@ -22,6 +23,7 @@ export class CadenceDB extends Dexie {
   sync_outbox!: Table<SyncOutboxItem, number>;
   stretch_runtime_state!: Table<StretchRuntimeState, string>;
   pomo_runtime_state!: Table<PomoRuntimeState, string>;
+  audio_runtime_state!: Table<AudioRuntimeState, string>;
 
   constructor(dbName = 'cadence_db') {
     super(dbName);
@@ -76,6 +78,8 @@ export class CadenceDB extends Dexie {
         state.scheduled_alert_receipts ??= [];
       });
     });
+
+    this.version(4).stores({ audio_runtime_state: '&user_id' });
   }
 }
 

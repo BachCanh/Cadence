@@ -1,6 +1,7 @@
 import { type CadenceDB, db } from '../db/dexie';
 import { listActiveSessions, listSessionsByTask } from '../db/repositories/sessionRepo';
 import { createStretchLog } from '../db/repositories/stretchLogRepo';
+import { dismissAlarms, enqueueAlarm } from '../db/repositories/audioRepo';
 import { LOCAL_GUEST_USER_ID, type StretchRuntimeState, type TimerMode } from '../types/models';
 import { getLogicalDate } from '../utils/logicalDate';
 import { pauseTimer, startTimer } from './timerEngine';
@@ -93,6 +94,10 @@ export async function evaluateStretchTick(
           Math.floor((nowMs - Date.parse(state.break_started_at)) / 1000),
         );
         if (elapsedBreakSec >= state.break_target_sec) {
+          await enqueueAlarm(database, userId, {
+            id: `stretch-end/${state.break_started_at}`, kind: 'stretch_break_completed', task_id: null,
+            message: 'Hết giờ nghỉ giãn cơ — sẵn sàng quay lại làm việc', created_at: nowMs,
+          });
           await createStretchLog(
             userId,
             {
@@ -147,6 +152,10 @@ export async function evaluateStretchTick(
           : nextAccumulated >= intervalSec;
 
       if (shouldTrigger) {
+        await enqueueAlarm(database, userId, {
+          id: `stretch-prompt/${nowIso}`, kind: 'stretch_prompt', task_id: null,
+          message: 'Đã đến lúc đứng dậy giãn cơ', created_at: nowMs,
+        });
         state = {
           ...state,
           status: 'prompting',
@@ -245,6 +254,8 @@ export async function markQuickStretchDone(
 
   return database.transaction('rw', database.tables, async () => {
 
+    await dismissAlarms(userId, { stretch: true }, database, nowDate.getTime());
+
     const settings = await database.user_settings.get(userId);
     const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
@@ -297,6 +308,8 @@ export async function startStretchBreak(
 
   return database.transaction('rw', database.tables, async () => {
 
+    await dismissAlarms(userId, { stretch: true }, database, nowDate.getTime());
+
     const settings = await database.user_settings.get(userId);
     const breakTargetSec = (settings?.stretch_duration_min ?? 3) * 60;
 
@@ -342,6 +355,8 @@ export async function resumeFromStretchBreak(
   const nowIso = nowDate.toISOString();
 
   return database.transaction('rw', database.tables, async () => {
+
+    await dismissAlarms(userId, { stretch: true }, database, nowDate.getTime());
 
     const settings = await database.user_settings.get(userId);
     const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
@@ -425,6 +440,7 @@ export async function closeStretchWithoutResume(
   const nowIso = toDate(now).toISOString();
 
   return database.transaction('rw', database.tables, async () => {
+    await dismissAlarms(userId, { stretch: true }, database, Date.parse(nowIso));
     const state = await getStretchRuntimeState(database, nowIso, userId);
 
     const next: StretchRuntimeState = {
@@ -455,6 +471,8 @@ export async function snoozeStretchBreak(
   const nowIso = nowDate.toISOString();
 
   return database.transaction('rw', database.tables, async () => {
+
+    await dismissAlarms(userId, { stretch: true }, database, nowMs);
 
     const settings = await database.user_settings.get(userId);
     const snoozeMin = settings?.stretch_snooze_min ?? 5;
