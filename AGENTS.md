@@ -1,4 +1,4 @@
-# AGENTS.md — Quy tắc Dự án Cadence
+﻿# AGENTS.md — Quy tắc Dự án Cadence
 
 Bộ quy tắc kỹ thuật bắt buộc cho mọi tác vụ phát triển dự án **Cadence** (Local-First PWA To-Do List & Time Tracker).
 
@@ -37,7 +37,7 @@ Bộ quy tắc kỹ thuật bắt buộc cho mọi tác vụ phát triển dự 
 
 ### 5) Cấu trúc dữ liệu & Quy tắc đồng bộ
 - **6 bảng đồng bộ (Dexie & Supabase + RLS `auth.uid() = user_id`):** `user_settings`, `tags`, `recurring_rules`, `tasks`, `time_sessions`, `stretch_logs`.
-- **3 bảng local-only (chỉ trong IndexedDB, không sync):** `sync_outbox`, `stretch_runtime_state`, `pomo_runtime_state`.
+- **4 bảng local-only (chỉ trong IndexedDB, không sync):** `sync_outbox`, `stretch_runtime_state`, `pomo_runtime_state`, `audio_runtime_state` (xem mục 7 của `docs/cadence_master_spec.md`).
 - **Guest Mode:** Mặc định `user_id = 'local_guest'`; khi đăng nhập lần đầu, gán lại `user_id = authenticatedUser.id`, đẩy vào `sync_outbox` rồi hợp nhất dữ liệu cloud.
 - **Xung đột đồng bộ:**
   - `tasks`, `tags`, `recurring_rules`, `user_settings`: Last-Write-Wins (LWW) theo `updated_at` (UTC ISO), xóa mềm bằng `deleted_at`.
