@@ -194,6 +194,15 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
       setSyncStatus(navigator.onLine ? 'syncing' : 'offline');
       setSyncError(null);
       try {
+        const readyKey = `cadence_account_ready/${uid}`;
+        let seenBefore = false;
+        try { seenBefore = localStorage.getItem(readyKey) === '1'; } catch { /* storage unavailable */ }
+        if (seenBefore && initializedUserRef.current !== uid) {
+          // Local-first: this device already holds the account data, so open the app now
+          // and let the full pull/push continue in the background.
+          await ensureUserSeed(uid, db);
+          if (!cancelled) setBootstrappedUserId(uid);
+        }
         if (initializedUserRef.current !== uid) {
           const completed = await bootstrapAccountData({
             isCurrent: () => !cancelled && currentUserRef.current === uid,
@@ -206,6 +215,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
             },
           });
           if (!completed) return;
+          try { localStorage.setItem(readyKey, '1'); } catch { /* storage unavailable */ }
         } else if (navigator.onLine) {
           await syncAll(uid, undefined, db);
         }
