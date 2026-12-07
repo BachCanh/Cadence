@@ -16,8 +16,12 @@ import { toggleSubtask, updateTask } from '@/db/repositories/taskRepo';
 import { pauseTimer, startTimer } from '@/engines/timerEngine';
 import { cn, formatClock, formatMinutesSeconds } from '@/lib/utils';
 import type { Tag, TimeSession, TimerMode } from '@/types/models';
+import type { AudioRuntime } from '@/hooks/useAudioRuntime';
+import { FocusAudioControls } from './FocusAudioControls';
 
 export interface FocusModeOverlayProps {
+  audio: AudioRuntime;
+  focusWorking: boolean;
   taskId: string;
   userId: string;
   nowMs: number;
@@ -28,6 +32,8 @@ export interface FocusModeOverlayProps {
 }
 
 export function FocusModeOverlay({
+  audio,
+  focusWorking,
   taskId,
   userId,
   nowMs,
@@ -398,6 +404,8 @@ export function FocusModeOverlay({
             </>
           )}
         </div>
+
+        <FocusAudioControls audio={audio} working={focusWorking} />
 
         {/* Subtask Checklist */}
         {task.subtasks.length > 0 && (

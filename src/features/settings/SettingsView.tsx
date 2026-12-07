@@ -4,7 +4,6 @@ import {
   Activity,
   ArrowDown,
   ArrowUp,
-  AudioLines,
   Bell,
   CalendarDays,
   ChevronDown,
@@ -53,7 +52,7 @@ import {
   getNotificationPermission,
   requestNotificationPermission,
 } from '@/utils/notifications';
-import { playTaskCompleteChime } from '@/utils/sound';
+import { AlarmSoundSettings } from './AlarmSoundSettings';
 
 export interface SettingsViewProps {
   userId: string;
@@ -887,14 +886,6 @@ export function SettingsView({
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => playTaskCompleteChime()}
-              >
-                <AudioLines size={14} />
-                <span>Thử chuông</span>
-              </Button>
               <ToggleSwitch
                 label="Bật tắt âm thanh chuông"
                 checked={settings.sound_enabled}
@@ -902,6 +893,7 @@ export function SettingsView({
               />
             </div>
           </div>
+          <AlarmSoundSettings userId={userId} onError={onNotify} />
         </div>
       </SettingsSection>
 

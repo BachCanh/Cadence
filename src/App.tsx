@@ -16,6 +16,8 @@ import { listTasksByDate } from '@/db/repositories/taskRepo';
 import { pauseTimer, startTimer } from '@/engines/timerEngine';
 import { useAuthSync } from '@/contexts/AuthSyncContext';
 import { FocusModeOverlay } from '@/features/focus/FocusModeOverlay';
+import { AlarmNotice } from '@/features/alerts/AlarmNotice';
+import { useAudioRuntime } from '@/hooks/useAudioRuntime';
 import { StretchBreakModal } from '@/features/stretch/StretchBreakModal';
 import { TaskDetailDrawer } from '@/features/today/TaskDetailDrawer';
 import { TodayView } from '@/features/today/TodayView';
@@ -136,6 +138,11 @@ export function App() {
     () => allUserSessions.filter((s) => s.ended_at === null),
     [allUserSessions],
   );
+
+  const focusWorking = focusTaskId !== null && activeSessions.some(session => session.task_id === focusTaskId) &&
+    !pomoStates.some(state => state.task_id === focusTaskId && state.phase !== 'work') &&
+    stretchState?.status !== 'resting';
+  const audio = useAudioRuntime(userId, ready, settings?.sound_enabled ?? true, focusTaskId, focusWorking);
 
   const closedElapsedByTaskId = useMemo(() => {
     const map = new Map<string, number>();
@@ -373,6 +380,8 @@ export function App() {
 
       {focusTaskId && (
         <FocusModeOverlay
+          audio={audio}
+          focusWorking={focusWorking}
           taskId={focusTaskId}
           userId={userId}
           nowMs={nowMs}
@@ -393,6 +402,7 @@ export function App() {
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <AlarmNotice audio={audio} userId={userId} onCompletePomodoroBreak={finishPomodoroBreak} />
     </>
   );
 }

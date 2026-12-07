@@ -247,3 +247,17 @@ Lọc theo **Ngày / Tuần / Tháng**:
 2. **Phase 2 — Core Engine:** Smart Parser (VI/EN) + Web Speech API, Timer song song + Pomodoro + Auto-complete/Overtime + Focus Mode + Session Log + **Continuous Sitting Engine & Stretch Reminder Modal**.
 3. **Phase 3 — Time Intelligence:** `day_cutoff_minutes` & cắt phiên xuyên cutoff, Recurring Tasks engine, Carry-over banner, History View và màn hình Analytics (gồm Stretch Adherence Card).
 4. **Phase 4 — Cloud Sync & Polish:** Supabase SQL migrations + RLS + Auth + Guest Merge + Outbox Sync + Realtime, Local Notifications, Drag & Drop, phím tắt Desktop, Export/Import JSON/CSV.
+
+---
+
+## 7. Bổ sung đã chốt: âm thanh PWA (2026-12-07)
+
+Phạm vi người dùng duyệt: chỉ PWA, chưa có Electron, Android native hoặc báo khi đóng app. Phần này bổ sung schema/logic âm thanh cho v1.1; không thay đổi schema Supabase.
+
+- Thêm bảng thứ tư local-only `audio_runtime_state`, khóa `user_id`: preferences (`alarmTone`, `alarmVolume`, `focusPreset`, `focusVolume`), danh sách sự kiện báo thức và lease quyền phát giữa các tab. Không sync, không đưa vào backup nghiệp vụ. Import Replace xóa báo thức cũ nhưng giữ lựa chọn trên thiết bị. Guest merge chuyển lựa chọn nếu tài khoản chưa có, bỏ báo thức/lease cũ.
+- Target đạt lần đầu, hết Work/Break Pomodoro, nhắc giãn cơ và hết nghỉ giãn cơ phát chuông lặp tối đa 60 giây. Sự kiện được ghi cùng transaction với chuyển trạng thái nghiệp vụ. Các sự kiện tới trong một đợt dùng chung mốc ngừng, không kéo dài đợt chuông. Reload chỉ phát phần thời gian còn lại; quá hạn chỉ giữ thông báo.
+- Tắt/đóng báo thức chỉ xác nhận âm thanh/thông báo. Start/Overtime, hoàn tất/bỏ qua Pomodoro và thao tác giãn cơ xác nhận báo thức liên quan; không tự đổi luật timer. Scheduled/Deadline và nhắc định kỳ vẫn là âm ngắn.
+- Có ba mẫu chuông: đồng hồ, điện tử, ngân; âm lượng riêng. `sound_enabled` chỉ điều khiển âm thông báo, độc lập với nhạc Focus.
+- Có sáu template Focus: mưa, sóng biển, brown noise, lo-fi, piano, ambient, cùng lựa chọn Tắt. Chọn mẫu hoặc bấm phát là thao tác bật nhạc; lưu mẫu/âm lượng, không tự bật khi reload/mở lại Focus. Nhạc chỉ chạy khi task Focus đang làm, tạm dừng khi Pause/Break/báo thức, tiếp tục theo ý định phát trước đó; thoát Focus dừng nhạc.
+- Các file audio gốc được tổng hợp bằng `scripts/generate-audio.mjs`, không có sample bên thứ ba; quyền sử dụng ở `public/audio/LICENSE.txt`. Audio được precache cùng PWA, dùng offline sau khi service worker cài/cập nhật xong. Không bổ sung runtime dependency.
+- Phát âm cần mở khóa AudioContext bằng thao tác người dùng. Tab bị treo/thiết bị khóa có thể báo trễ; không cam kết hoạt động khi app đóng. Playback đặt giới hạn bằng audio clock và lease để tab cũ không tiếp tục phát khi quyền được chuyển.

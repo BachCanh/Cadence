@@ -6,6 +6,7 @@ import path from 'node:path';
 import { baseURL, outputRoot, port, root } from './config.mjs';
 
 const scenarios = [
+  ['pwa-audio', 'pwa-audio.mjs'],
   ['app-flows', 'app-flows.mjs'],
   ['mobile-layout-repair', 'mobile-layout-repair.mjs'],
   ['mobile-floating-state', 'mobile-floating-state.mjs'],
