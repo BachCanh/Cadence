@@ -1,3 +1,4 @@
+import { quickAdd } from '../helpers.mjs';
 import { baseURL } from '../config.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ try {
     try {
       const page = await context.newPage();
       await page.goto(baseURL);
-      await page.getByRole('textbox', {name: 'Add a task'}).waitFor();
+      await page.getByRole('heading',{name:'Hôm nay',exact:true}).waitFor();
       await page.evaluate(async () => {
         const db = await new Promise((resolve, reject) => {
           const req = indexedDB.open('cadence_db');

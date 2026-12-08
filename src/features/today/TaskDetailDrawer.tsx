@@ -1,5 +1,5 @@
 import { isValidSessionRange } from '@/utils/validation';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import { format } from 'date-fns';
 import {
   Check,

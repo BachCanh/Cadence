@@ -133,14 +133,13 @@ export async function evaluateScheduledTimeAlerts(
 ): Promise<ScheduledTimeAlertItem[]> {
   const database = input.database ?? db;
   const nowMs = toDate(input.now).getTime();
-  return database.transaction('rw', [database.tasks, database.user_settings, database.stretch_runtime_state], async () => {
+  const settings = await database.user_settings.get(input.userId);
+  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
+  return database.transaction('rw', [database.tasks, database.stretch_runtime_state], async () => {
     const notified =
       input.notifiedTaskIds instanceof Set
         ? input.notifiedTaskIds
         : new Set(input.notifiedTaskIds);
-
-    const settings = await database.user_settings.get(input.userId);
-    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
     const dayTasks = await listTasksByDate(
       input.userId,

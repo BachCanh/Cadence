@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import { AudioLines } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { getAudioState, updateAudioPreferences } from '@/db/repositories/audioRepo';

@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import { ArrowDown, ArrowRight, Check, X } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';

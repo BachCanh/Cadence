@@ -1,3 +1,4 @@
+import { quickAdd, openSettingsSection } from '../helpers.mjs';
 import { baseURL } from '../config.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -17,9 +18,9 @@ for (const mode of ['desktop', 'mobile']) {
   page.on('pageerror', error => errors.push(error.message));
   try {
     await page.goto(baseURL);
-    const input = page.getByRole('textbox', { name: 'Add a task', exact: true }); await input.waitFor();
+    const input = (await quickAdd(page)); await input.waitFor();
     await input.fill('Chip QA #Unknown #Study 30 minutes trước 20:00 !high');
-    for (const name of ['Remove tag Study', 'Remove duration', 'Remove scheduled time', 'Remove priority', 'Remove tag Unknown']) await page.getByRole('button', { name, exact: true }).click();
+    for (const name of ['Bỏ nhãn Study', 'Bỏ thời lượng', 'Bỏ giờ hẹn', 'Bỏ độ ưu tiên', 'Bỏ nhãn Unknown']) await page.getByRole('button', { name, exact: true }).click();
     assert.equal(await input.inputValue(), 'Chip QA');
     await input.fill('Chip QA edited'); await input.press('Enter');
     await page.locator('article').filter({ hasText: 'Chip QA edited' }).waitFor();
@@ -30,18 +31,18 @@ for (const mode of ['desktop', 'mobile']) {
     const study = (await read(page, 'tags')).find(tag => tag.name === 'Study');
     await input.fill('Linked tag QA #Study'); await input.press('Enter');
     await page.locator('article').filter({ hasText: 'Linked tag QA' }).waitFor();
-    await page.getByRole('button', { name: 'Settings', exact: true }).filter({ visible: true }).click();
-    await page.getByRole('button', { name: 'Edit tag Study', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Tag name', exact: true }).fill('Study revised');
-    await page.getByLabel('Tag color', { exact: true }).fill('#12abcd');
-    await page.getByRole('button', { name: 'Save tag', exact: true }).click();
-    await page.getByRole('button', { name: 'Edit tag Study revised', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Cài đặt', exact: true }).filter({ visible: true }).click();
+    await openSettingsSection(page, 'Nhãn & Quy tắc lặp lại'); await page.getByRole('button', { name: 'Sửa nhãn Study', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Tên nhãn', exact: true }).fill('Study revised');
+    await page.getByLabel('Màu nhãn', { exact: true }).fill('#12abcd');
+    await page.getByRole('button', { name: 'Lưu', exact: true }).click();
+    await page.getByRole('button', { name: 'Sửa nhãn Study revised', exact: true }).waitFor();
     const updated = (await read(page, 'tags')).find(tag => tag.id === study.id);
     assert.equal(updated.name, 'Study revised'); assert.equal(updated.color, '#12abcd');
     assert.deepEqual((await read(page, 'tasks')).find(task => task.title === 'Linked tag QA').tag_ids, [study.id]);
     results.push({ mode, finding: 'F23', status: 'Pass', idPreserved: study.id });
 
-    const work = page.getByLabel('Work (min)', { exact: true }); await work.fill('9'.repeat(42)); await work.press('Tab');
+    const work = page.getByLabel('Làm việc (phút)', { exact: true }); await work.fill('9'.repeat(42)); await work.press('Tab');
     for (let i = 0; i < 40; i++) { if ((await read(page, 'user_settings'))[0].pomo_work_min === 1440) break; await new Promise(resolve => setTimeout(resolve, 50)); }
     assert.equal((await read(page, 'user_settings'))[0].pomo_work_min, 1440);
     results.push({ mode, finding: 'F21', status: 'Pass', boundedWorkMinutes: 1440 });

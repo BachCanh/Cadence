@@ -43,10 +43,33 @@ export function createDefaultUserSettings(
   };
 }
 
-export async function ensureUserSeed(
+const pendingSeeds = new WeakMap<CadenceDB, Map<string, Promise<void>>>();
+
+export function ensureUserSeed(
   userId: string,
   database: CadenceDB = db,
 ): Promise<void> {
+  let pending = pendingSeeds.get(database);
+  if (!pending) {
+    pending = new Map();
+    pendingSeeds.set(database, pending);
+  }
+  const existing = pending.get(userId);
+  if (existing) return existing;
+  const work = seedMissingDefaults(userId, database).finally(() => {
+    if (pending.get(userId) === work) pending.delete(userId);
+  });
+  pending.set(userId, work);
+  return work;
+}
+
+async function seedMissingDefaults(userId: string, database: CadenceDB): Promise<void> {
+  const [settings, tagCount] = await Promise.all([
+    database.user_settings.get(userId),
+    database.tags.where('user_id').equals(userId).count(),
+  ]);
+  if (settings && tagCount > 0) return;
+
   await database.transaction(
     'rw',
     [database.user_settings, database.tags, database.sync_outbox],

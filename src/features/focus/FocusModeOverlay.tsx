@@ -1,5 +1,5 @@
 import { sessionElapsedSec } from '@/utils/sessionElapsed';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import {
   Activity,
   Check,

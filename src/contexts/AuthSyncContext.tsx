@@ -6,6 +6,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { db } from '@/db/dexie';
@@ -31,6 +32,10 @@ import {
   syncAll,
 } from '@/sync/syncEngine';
 import { LOCAL_GUEST_USER_ID } from '@/types/models';
+import { usePageLifecycle } from '@/hooks/usePageLifecycle';
+import { isPageForeground, isPageFrozen } from '@/runtime/pageLifecycle';
+import { audioPlayer } from '@/utils/sound';
+import { SyncCancelledError } from '@/sync/syncEngine';
 
 export type SyncStatus = 'guest' | 'offline' | 'syncing' | 'synced' | 'error';
 
@@ -68,7 +73,15 @@ function readStoredUser(): User | null {
 
 const BOOT_GATE_MAX_MS = 6000;
 
+function canSyncNow(): boolean {
+  const audio = audioPlayer.getSnapshot();
+  return !isPageFrozen() && (isPageForeground() || audio.focusPlaying || audio.alarmPlaying);
+}
+
 export function AuthSyncProvider({ children }: { children: ReactNode }) {
+  usePageLifecycle();
+  const audioStatus = useSyncExternalStore(audioPlayer.subscribe, audioPlayer.getSnapshot);
+  const isActive = !isPageFrozen() && (isPageForeground() || audioStatus.focusPlaying || audioStatus.alarmPlaying);
   const [user, setUser] = useState<User | null>(() => (isSupabaseConfigured ? readStoredUser() : null));
   const [isAuthChecked, setIsAuthChecked] = useState<boolean>(
     () => !isSupabaseConfigured,
@@ -152,7 +165,8 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const runSync = useCallback(async (uid: string, fullSync: boolean) => {
-    if (currentUserRef.current !== uid) return;
+    const isCurrent = () => currentUserRef.current === uid && canSyncNow();
+    if (!isCurrent()) return;
     if (!isSupabaseConfigured || !supabase) {
       setSyncStatus('offline');
       return;
@@ -165,11 +179,12 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
     setSyncStatus('syncing');
     setSyncError(null);
     try {
-      await syncAll(uid, undefined, db, { fullSync });
-      if (currentUserRef.current !== uid) return;
+      await syncAll(uid, undefined, db, { fullSync, isCurrent });
+      if (!isCurrent()) return;
       setLastSyncedAtState(getLastSyncedAt(uid));
       setSyncStatus('synced');
     } catch (err) {
+      if (!isCurrent() || err instanceof SyncCancelledError) return;
       console.error('[Cadence Sync]', err);
       if (currentUserRef.current !== uid) return;
       setSyncError(err instanceof Error ? err.message : 'Sync failed');
@@ -200,87 +215,96 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
       setSyncStatus('offline');
       return;
     }
+    if (!isActive) return;
 
     const uid = userId;
     let cancelled = false;
     let gateTimer: number | null = null;
     let unsubRealtime = () => {};
+    const isCurrent = () => !cancelled && currentUserRef.current === uid && canSyncNow();
 
     const bootstrapUserSync = async () => {
       setSyncStatus(navigator.onLine ? 'syncing' : 'offline');
       setSyncError(null);
       try {
+        gateTimer = window.setTimeout(() => { if (isCurrent()) setBootstrappedUserId(uid); }, BOOT_GATE_MAX_MS);
         const readyKey = `cadence_account_ready/${uid}`;
         let seenBefore = false;
         try { seenBefore = localStorage.getItem(readyKey) === '1'; } catch { /* storage unavailable */ }
         // Data seeded by an earlier bootstrap proves this device already holds the account.
         if (!seenBefore) seenBefore = Boolean(await db.user_settings.get(uid).catch(() => undefined));
-        // A slow or stalled network must never keep the splash up: sync continues behind the UI.
-        gateTimer = window.setTimeout(() => { if (!cancelled) setBootstrappedUserId(uid); }, BOOT_GATE_MAX_MS);
+        if (!isCurrent()) return;
         if (seenBefore && initializedUserRef.current !== uid) {
-          // Local-first: this device already holds the account data, so open the app now
-          // and let the full pull/push continue in the background.
-          await ensureUserSeed(uid, db);
-          if (!cancelled) setBootstrappedUserId(uid);
+          setBootstrappedUserId(uid);
         }
         if (initializedUserRef.current !== uid) {
           const completed = await bootstrapAccountData({
-            isCurrent: () => !cancelled && currentUserRef.current === uid,
-            pull: async () => { if (navigator.onLine) await pullRemoteChanges(uid, undefined, db, { fullSync: true }); },
+            isCurrent,
+            pull: async () => { if (navigator.onLine) await pullRemoteChanges(uid, undefined, db, { fullSync: true, isCurrent }); },
             mergeGuest: () => mergeGuestDataToUser(uid, db),
-            seed: () => ensureUserSeed(uid, db),
+            seed: async () => {
+              await ensureUserSeed(uid, db);
+              if (isCurrent()) setBootstrappedUserId(uid);
+            },
             push: async () => {
               initializedUserRef.current = uid;
-              if (navigator.onLine) await syncAll(uid, undefined, db, { fullSync: true });
+              if (navigator.onLine) await syncAll(uid, undefined, db, { fullSync: true, skipPull: true, isCurrent });
             },
           });
           if (!completed) return;
           try { localStorage.setItem(readyKey, '1'); } catch { /* storage unavailable */ }
         } else if (navigator.onLine) {
-          await syncAll(uid, undefined, db);
+          await syncAll(uid, undefined, db, { isCurrent });
         }
 
-        if (!cancelled) {
+        if (isCurrent()) {
           setLastSyncedAtState(getLastSyncedAt(uid));
           setSyncStatus(navigator.onLine ? 'synced' : 'offline');
         }
       } catch (err) {
+        if (!isCurrent() || err instanceof SyncCancelledError) return;
         console.error('[Cadence Sync]', err);
         if (cancelled || currentUserRef.current !== uid) return;
         await ensureUserSeed(uid, db);
-        if (!cancelled) {
+        if (isCurrent()) {
           setSyncError(err instanceof Error ? err.message : 'Sync failed');
           setSyncStatus(navigator.onLine ? 'error' : 'offline');
         }
       } finally {
-        if (!cancelled) {
+        if (isCurrent()) {
           setBootstrappedUserId(uid);
         }
       }
     };
 
-    void bootstrapUserSync();
+    void bootstrapUserSync().catch(error => {
+      if (isCurrent()) console.error('[Cadence Bootstrap]', error);
+    });
 
     unsubRealtime = subscribeRealtimeChanges(uid, () => {
       if (cancelled || currentUserRef.current !== uid) return;
       setLastSyncedAtState(getLastSyncedAt(uid) ?? new Date().toISOString());
-    });
+    }, supabase, db, isCurrent);
 
     let flushTimer: number | null = null;
-    const unsubOutbox = subscribeOutboxEnqueued((enqueuedUserId) => {
-      if (enqueuedUserId !== uid || !navigator.onLine) return;
+    let flushing = false;
+    let flushAgain = false;
+    const enqueueFlush = (enqueuedUserId: string) => {
+      if (enqueuedUserId !== uid || !navigator.onLine || !isCurrent()) return;
       if (initializedUserRef.current !== uid) return;
+      if (flushing) { flushAgain = true; return; }
 
       if (flushTimer !== null) {
         window.clearTimeout(flushTimer);
       }
       flushTimer = window.setTimeout(() => {
         flushTimer = null;
-        if (cancelled || !navigator.onLine) return;
+        if (!isCurrent() || !navigator.onLine) return;
+        flushing = true;
         setSyncStatus('syncing');
-        void flushOutbox(uid, undefined, db)
+        void flushOutbox(uid, undefined, db, { isCurrent })
           .then(({ pushedCount }) => {
-            if (cancelled) return;
+            if (!isCurrent()) return;
             if (pushedCount > 0) {
               setLastSyncedAtState(new Date().toISOString());
             }
@@ -288,13 +312,18 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
             setSyncStatus('synced');
           })
           .catch((err) => {
+            if (!isCurrent() || err instanceof SyncCancelledError) return;
             console.error('[Cadence Sync]', err);
             if (cancelled) return;
             setSyncError(err instanceof Error ? err.message : 'Sync failed');
             setSyncStatus(navigator.onLine ? 'error' : 'offline');
+          }).finally(() => {
+            flushing = false;
+            if (flushAgain) { flushAgain = false; enqueueFlush(uid); }
           });
       }, 1200);
-    });
+    };
+    const unsubOutbox = subscribeOutboxEnqueued(enqueueFlush);
 
     const onOnline = () => {
       void runSync(uid, false);
@@ -325,7 +354,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', onVisibility);
       window.clearInterval(intervalId);
     };
-  }, [userId, runSync]);
+  }, [userId, runSync, isActive]);
 
   const handleSignOut = useCallback(async () => {
     await signOut();

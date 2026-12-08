@@ -71,14 +71,19 @@ export async function evaluateStretchTick(
   const nowDate = toDate(now);
   const nowMs = nowDate.getTime();
   const nowIso = nowDate.toISOString();
+  const settings = await database.user_settings.get(userId);
+  const stretchEnabled = settings?.stretch_enabled ?? true;
+  const intervalSec = (settings?.stretch_interval_min ?? 60) * 60;
+  const idleResetSec = (settings?.stretch_idle_reset_min ?? 5) * 60;
+  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
+  const snapshot = await getStretchRuntimeState(database, nowIso, userId);
+  if (!stretchEnabled || snapshot.status === 'prompting' || snapshot.status === 'ready_to_resume' ||
+      (snapshot.status === 'resting' && snapshot.break_started_at !== null && snapshot.break_target_sec !== null &&
+       nowMs - Date.parse(snapshot.break_started_at) < snapshot.break_target_sec * 1000)) {
+    return { event: 'none', state: snapshot };
+  }
 
-  return database.transaction('rw', database.tables, async () => {
-
-    const settings = await database.user_settings.get(userId);
-    const stretchEnabled = settings?.stretch_enabled ?? true;
-    const intervalSec = (settings?.stretch_interval_min ?? 60) * 60;
-    const idleResetSec = (settings?.stretch_idle_reset_min ?? 5) * 60;
-    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
+  return database.transaction('rw', [database.time_sessions, database.stretch_runtime_state, database.stretch_logs, database.sync_outbox, database.audio_runtime_state], async () => {
 
     let state = await getStretchRuntimeState(database, nowIso, userId);
 
@@ -223,7 +228,7 @@ export async function handlePomodoroBreakCompleted(
 ): Promise<StretchRuntimeState> {
   const nowIso = toDate(now).toISOString();
 
-  return database.transaction('rw', database.tables, async () => {
+  return database.transaction('rw', database.stretch_runtime_state, async () => {
     const state = await getStretchRuntimeState(database, nowIso, userId);
 
     const next: StretchRuntimeState = {
@@ -251,13 +256,12 @@ export async function markQuickStretchDone(
 ): Promise<StretchRuntimeState> {
   const nowDate = toDate(now);
   const nowIso = nowDate.toISOString();
+  const settings = await database.user_settings.get(userId);
+  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  return database.transaction('rw', database.tables, async () => {
+  return database.transaction('rw', [database.audio_runtime_state, database.stretch_runtime_state, database.time_sessions, database.stretch_logs, database.sync_outbox], async () => {
 
     await dismissAlarms(userId, { stretch: true }, database, nowDate.getTime());
-
-    const settings = await database.user_settings.get(userId);
-    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
     await createStretchLog(
       userId,
@@ -306,7 +310,7 @@ export async function startStretchBreak(
   const nowDate = toDate(now);
   const nowIso = nowDate.toISOString();
 
-  return database.transaction('rw', database.tables, async () => {
+  return database.transaction('rw', [database.tasks, database.time_sessions, database.user_settings, database.pomo_runtime_state, database.sync_outbox, database.audio_runtime_state, database.stretch_runtime_state], async () => {
 
     await dismissAlarms(userId, { stretch: true }, database, nowDate.getTime());
 
@@ -354,7 +358,7 @@ export async function resumeFromStretchBreak(
   const nowMs = nowDate.getTime();
   const nowIso = nowDate.toISOString();
 
-  return database.transaction('rw', database.tables, async () => {
+  return database.transaction('rw', [database.tasks, database.time_sessions, database.user_settings, database.pomo_runtime_state, database.sync_outbox, database.audio_runtime_state, database.stretch_runtime_state, database.stretch_logs], async () => {
 
     await dismissAlarms(userId, { stretch: true }, database, nowDate.getTime());
 
@@ -439,7 +443,7 @@ export async function closeStretchWithoutResume(
 ): Promise<StretchRuntimeState> {
   const nowIso = toDate(now).toISOString();
 
-  return database.transaction('rw', database.tables, async () => {
+  return database.transaction('rw', [database.audio_runtime_state, database.stretch_runtime_state], async () => {
     await dismissAlarms(userId, { stretch: true }, database, Date.parse(nowIso));
     const state = await getStretchRuntimeState(database, nowIso, userId);
 
@@ -469,14 +473,13 @@ export async function snoozeStretchBreak(
   const nowDate = toDate(now);
   const nowMs = nowDate.getTime();
   const nowIso = nowDate.toISOString();
+  const settings = await database.user_settings.get(userId);
+  const snoozeMin = settings?.stretch_snooze_min ?? 5;
+  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
-  return database.transaction('rw', database.tables, async () => {
+  return database.transaction('rw', [database.audio_runtime_state, database.time_sessions, database.stretch_runtime_state, database.stretch_logs, database.sync_outbox], async () => {
 
     await dismissAlarms(userId, { stretch: true }, database, nowMs);
-
-    const settings = await database.user_settings.get(userId);
-    const snoozeMin = settings?.stretch_snooze_min ?? 5;
-    const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
     await createStretchLog(
       userId,

@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { fetchWithTimeout } from './requestTimeout';
 
 const supabaseUrl =
   typeof import.meta !== 'undefined' && import.meta.env
@@ -16,6 +17,7 @@ export const isSupabaseConfigured = Boolean(
 
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(supabaseUrl!.trim(), supabaseAnonKey!.trim(), {
+      global: { fetch: fetchWithTimeout },
       auth: {
         persistSession: true,
         autoRefreshToken: true,

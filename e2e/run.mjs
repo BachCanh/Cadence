@@ -19,6 +19,7 @@ const scenarios = [
   ['import-and-pomodoro-mobile', 'import-and-pomodoro.mjs', 'all', 'mobile'],
   ['settings-and-alerts', 'settings-and-alerts.mjs'],
   ['data-integrity', 'data-integrity.mjs'],
+  ['startup-contention', 'startup-contention.mjs'],
   ['chips-and-tags', 'chips-and-tags.mjs'],
   ['runtime-profile', 'runtime-profile.mjs'],
   ['cold-load', 'cold-load.mjs'],
@@ -105,11 +106,18 @@ try {
   if (!ready) throw new Error('Preview did not become ready within 60 seconds');
   for (const [name, script, ...scriptArgs] of runs) {
     console.log(`\n[E2E] ${name}`);
-    await run([`e2e/scenarios/${script}`, ...scriptArgs], name);
-    if (name === 'app-flows') {
-      const data = JSON.parse(fs.readFileSync(path.join(outputRoot, 'logs/e2e-results.json'), 'utf8'));
-      assert.ok(data.results.length > 0 && data.results.every(item => item.status !== 'Fail'));
-      assert.deepEqual(data.diagnostics, [], 'Browser console/network diagnostics must be empty');
+    try {
+      await run([`e2e/scenarios/${script}`, ...scriptArgs], name);
+      if (name === 'app-flows') {
+        const data = JSON.parse(fs.readFileSync(path.join(outputRoot, 'logs/e2e-results.json'), 'utf8'));
+        assert.ok(data.results.length > 0 && data.results.every(item => item.status !== 'Fail'));
+        assert.deepEqual(data.diagnostics, [], 'Browser console/network diagnostics must be empty');
+      }
+    } catch (error) {
+      if (summary.at(-1)?.name === name) summary.at(-1).status = 'Fail';
+      process.exitCode = interrupted ? 130 : 1;
+      console.error(`[E2E] ${name}: ${error.message}`);
+      if (interrupted) break;
     }
   }
 } catch (error) {

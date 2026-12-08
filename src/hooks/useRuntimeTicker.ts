@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { db } from '@/db/dexie';
 import {
   evaluatePeriodicAlert,
@@ -16,7 +16,10 @@ import {
 } from '@/engines/timerEngine';
 import type { UserSettings } from '@/types/models';
 import { sendLocalNotification } from '@/utils/notifications';
-import { playTaskCompleteChime } from '@/utils/sound';
+import { audioPlayer, playTaskCompleteChime } from '@/utils/sound';
+import { isPageForeground, isPageFrozen } from '@/runtime/pageLifecycle';
+import { usePageLifecycle } from './usePageLifecycle';
+import { useLiveQuery } from './useForegroundLiveQuery';
 
 export interface ToastAction {
   label: string;
@@ -36,10 +39,31 @@ export function useRuntimeTicker(
   logicalDate: string,
   settings: UserSettings | undefined,
 ) {
+  const pageRevision = usePageLifecycle();
+  const audioStatus = useSyncExternalStore(audioPlayer.subscribe, audioPlayer.getSnapshot);
+  const backgroundAudio = audioStatus.focusPlaying || audioStatus.alarmPlaying;
+  // Keep deadlines/alarms alive in runnable background pages. Only an idle
+  // page with no timer, break or unfinished alertable task can stop ticking.
+  const backgroundWork = useLiveQuery(async () => {
+    if (!ready) return false;
+    const [sessions, pomos, stretch, tasks] = await Promise.all([
+      db.time_sessions.where('user_id').equals(userId).toArray(),
+      db.pomo_runtime_state.where('user_id').equals(userId).toArray(),
+      db.stretch_runtime_state.get(userId),
+      db.tasks.where('[user_id+logical_date]').equals([userId, logicalDate]).toArray(),
+    ]);
+    return sessions.some(s => s.deleted_at === null && s.ended_at === null) || pomos.length > 0 ||
+      stretch?.status === 'resting' || tasks.some(t => t.deleted_at === null &&
+        t.status !== 'completed' && t.status !== 'carried_over' &&
+        ((settings?.alert_enabled ?? true) || t.scheduled_time !== null));
+  }, [ready, userId, logicalDate, settings?.alert_enabled], false, true);
+  const backgroundRuntime = backgroundAudio || backgroundWork;
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [toasts, setToasts] = useState<AppToast[]>([]);
   const tickingRef = useRef(false);
   const generationRef = useRef(0);
+  const actionContextRef = useRef({ userId, logicalDate });
+  actionContextRef.current = { userId, logicalDate };
   const toastTimeouts = useRef(new Set<number>());
   useEffect(() => () => { toastTimeouts.current.forEach(id => window.clearTimeout(id)); toastTimeouts.current.clear(); }, []);
   const lastPeriodicAlertAtRef = useRef<Date>(new Date());
@@ -83,7 +107,7 @@ export function useRuntimeTicker(
   const runTick = useCallback(async () => {
     const now = Date.now();
 
-    if (!ready || tickingRef.current) return;
+    if (!ready || tickingRef.current || isPageFrozen() || (!isPageForeground() && !backgroundRuntime)) return;
     tickingRef.current = true;
     const generation = generationRef.current;
     const stale = () => generation !== generationRef.current;
@@ -128,7 +152,7 @@ export function useRuntimeTicker(
               action: {
                 label: 'Làm thêm (Overtime)',
                 onClick: async () => {
-                  if (stale()) return;
+                  if (actionContextRef.current.userId !== userId || actionContextRef.current.logicalDate !== logicalDate) return;
                   await startTimer({
                     taskId,
                     mode: 'stopwatch',
@@ -254,18 +278,23 @@ export function useRuntimeTicker(
     soundEnabled,
     pushToast,
     finishPomodoroBreak,
+    backgroundRuntime,
   ]);
 
   useEffect(() => {
     generationRef.current++;
-    void runTick();
+    if (isPageFrozen() || (!isPageForeground() && !backgroundRuntime)) return;
+    const tick = () => { void runTick().catch(error => {
+      if (!isPageFrozen()) console.error('[Cadence Runtime]', error);
+    }); };
+    tick();
     const intervalId = window.setInterval(() => {
-      void runTick();
+      tick();
     }, 1000);
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void runTick();
+        tick();
       }
     };
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -275,7 +304,7 @@ export function useRuntimeTicker(
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [runTick]);
+  }, [runTick, pageRevision, backgroundRuntime]);
 
   return {
     nowMs,
@@ -284,5 +313,7 @@ export function useRuntimeTicker(
     dismissToast,
     finishPomodoroBreak,
     skipPomoBreak,
+    backgroundAudio,
+    backgroundRuntime,
   };
 }

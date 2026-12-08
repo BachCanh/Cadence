@@ -364,20 +364,25 @@ export async function evaluateTimerTick(
   const nowDate = toDate(now);
   const nowMs = nowDate.getTime();
   const nowIso = nowDate.toISOString();
+  const snapshot = await database.tasks.get(taskId);
+  if (!snapshot || snapshot.deleted_at !== null || (userId !== undefined && snapshot.user_id !== userId)) {
+    return { event: 'none' };
+  }
+  const settings = await database.user_settings.get(snapshot.user_id);
+  const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
 
   return database.transaction(
     'rw',
     [
       database.tasks,
       database.time_sessions,
-      database.user_settings,
       database.pomo_runtime_state,
       database.sync_outbox,
       database.audio_runtime_state,
     ],
     async () => {
       const task = await database.tasks.get(taskId);
-      if (!task || (userId !== undefined && task.user_id !== userId) || task.deleted_at !== null) {
+      if (!task || task.user_id !== snapshot.user_id || (userId !== undefined && task.user_id !== userId) || task.deleted_at !== null) {
         return { event: 'none' };
       }
 
@@ -386,9 +391,6 @@ export async function evaluateTimerTick(
       ).filter((s) => s.deleted_at === null);
 
       const active = taskSessions.find((s) => s.ended_at === null);
-      const settings = await database.user_settings.get(task.user_id);
-      const cutoffMinutes = settings?.day_cutoff_minutes ?? 0;
-
       if (active) {
         const startedMs = Date.parse(active.started_at);
         const closedElapsedSec = taskSessions

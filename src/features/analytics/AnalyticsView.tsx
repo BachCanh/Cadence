@@ -1,6 +1,6 @@
 import { addDays, addMonths, addWeeks, format, parseISO } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import {

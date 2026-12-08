@@ -1,3 +1,4 @@
+import { quickAdd } from '../helpers.mjs';
 import { baseURL } from '../config.mjs';
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -10,7 +11,7 @@ try {
     page.on('requestfailed', request => errors.push(request.url()));
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(baseURL);
-    await page.getByRole('textbox', { name: 'Add a task', exact: true }).waitFor();
+    await page.getByRole('heading',{name:'Hôm nay',exact:true}).waitFor();
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.evaluate(() => document.fonts.ready);
     samples.push({ mode, sample, ...(await page.evaluate(() => {

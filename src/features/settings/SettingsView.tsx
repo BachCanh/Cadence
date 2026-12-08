@@ -1,5 +1,5 @@
 import { SETTINGS_NUMBER_LIMITS } from '@/utils/validation';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import {
   Activity,
   ArrowDown,

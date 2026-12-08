@@ -1,3 +1,4 @@
+import { quickAdd } from '../helpers.mjs';
 import { baseURL } from '../config.mjs';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
@@ -23,7 +24,7 @@ async function patch(page, store, id, values) {
   }, { store, id, values });
 }
 async function add(page, title) {
-  const input = page.getByRole('textbox', { name: 'Add a task', exact: true });
+  const input = (await quickAdd(page));
   await input.fill(title); await input.press('Enter');
   await page.locator('article').filter({ hasText: title }).waitFor();
 }
@@ -35,6 +36,14 @@ async function run(name, callback, withReactHook = false) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'Asia/Ho_Chi_Minh' });
   const page = await context.newPage(); const errors = [];
   page.on('pageerror', error => errors.push(error.message));
+  if (withReactHook) await page.route('https://*.supabase.co/rest/v1/**', async route => {
+    // These accounts are provider fixtures, not authenticated Supabase users.
+    // Make cloud responses deterministic instead of racing real RLS/network.
+    const request = route.request();
+    const body = request.postDataJSON();
+    const data = request.method() === 'GET' ? [] : request.url().includes('/rpc/') ? body?.record ?? [] : body ? [body].flat() : [];
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+  });
   if (withReactHook) await page.addInitScript(() => {
     window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = {
       supportsFiber: true, renderers: new Map(), inject(renderer) { this.renderers.set(1, renderer); return 1; },
@@ -44,7 +53,7 @@ async function run(name, callback, withReactHook = false) {
   });
   try {
     await page.goto(baseURL);
-    await page.getByRole('textbox', { name: 'Add a task', exact: true }).waitFor();
+    await page.getByRole('heading',{name:'Hôm nay',exact:true}).waitFor();
     const detail = await callback(page);
     assert.deepEqual(errors, []);
     results.push({ name, status: 'Pass', detail, errors }); console.log('PASS', name);
@@ -58,18 +67,18 @@ async function run(name, callback, withReactHook = false) {
 
 try {
   await run('F11 throttled Pomodoro work closes at 60s before target 120s', async page => {
-    await page.getByRole('button', { name: 'Settings', exact: true }).filter({ visible: true }).click();
-    await page.getByLabel('Work (min)', { exact: true }).fill('1');
-    await page.getByLabel('Short break', { exact: true }).fill('1');
-    await page.getByRole('button', { name: /^Today/ }).filter({ visible: true }).click();
+    await page.getByRole('button', { name: 'Cài đặt', exact: true }).filter({ visible: true }).click();
+    await page.getByLabel('Làm việc (phút)', { exact: true }).fill('1');
+    await page.getByLabel('Nghỉ ngắn (phút)', { exact: true }).fill('1');
+    await page.getByRole('button', { name: /^Hôm nay/ }).filter({ visible: true }).click();
     await add(page, 'Sleeping Pomodoro');
     const [task] = await read(page, 'tasks');
     await patch(page, 'tasks', task.id, { target_duration_sec: 120 });
-    await page.reload(); await page.getByRole('textbox', { name: 'Add a task', exact: true }).waitFor();
+    await page.reload(); await page.getByRole('heading',{name:'Hôm nay',exact:true}).waitFor();
     const card = page.locator('article').filter({ hasText: 'Sleeping Pomodoro' });
-    await card.getByRole('button', { name: 'Chuyển chế độ Stopwatch / Pomodoro' }).click();
+    await card.getByRole('button', { name: 'Chuyển chế độ Bấm giờ / Pomodoro' }).click();
     await page.clock.install();
-    await card.getByRole('button', { name: 'Start timer', exact: true }).click();
+    await card.getByRole('button', { name: 'Bắt đầu đồng hồ', exact: true }).click();
     await poll(async () => (await read(page, 'time_sessions')).length === 1);
     const started = (await read(page, 'time_sessions'))[0].started_at;
     await page.clock.fastForward(130000);
@@ -95,20 +104,27 @@ try {
           walk(fiber.child); walk(fiber.sibling);
         }
         walk(window.__wave1Root);
-        if (!context?.return?.memoizedState?.queue) throw new Error('Auth provider fixture unavailable');
-        context.return.memoizedState.queue.dispatch(owner ? { id: owner, email: `${owner}@example.test` } : null);
+        // Lifecycle subscriptions precede the user state; find the state hook by
+        // its value instead of relying on the provider's hook index.
+        let hook = context?.return?.memoizedState;
+        const previous = context?.memoizedProps?.value?.user;
+        while (hook && !(typeof hook.queue?.dispatch === 'function' && hook.memoizedState === previous)) hook = hook.next;
+        if (!hook) throw new Error('Auth provider user-state fixture unavailable');
+        hook.queue.dispatch(owner ? { id: owner, email: `${owner}@example.test` } : null);
       }, owner);
       await poll(async () => page.evaluate(owner => {
         let match = false;
         function walk(f) { if (!f) return; if (f.memoizedProps?.value?.activeUserId === (owner ?? 'local_guest')) match = true; walk(f.child); walk(f.sibling); }
         walk(window.__wave1Root); return match;
       }, owner));
-      await page.getByRole('textbox', { name: 'Add a task', exact: true }).waitFor();
+      await page.getByRole('heading',{name:'Hôm nay',exact:true}).waitFor();
     }
     await add(page, 'Guest private');
-    await switchAccount(A); await add(page, 'A private');
+    await switchAccount(A);
+    await poll(async () => (await read(page, 'tasks')).find(t => t.title === 'Guest private')?.user_id === A);
+    await add(page, 'A private');
     const card = page.locator('article').filter({ hasText: 'A private' });
-    await card.getByRole('button', { name: 'Start timer', exact: true }).click();
+    await card.getByRole('button', { name: 'Bắt đầu đồng hồ', exact: true }).click();
     await page.locator('div.fixed.z-30 button').last().click();
     await page.getByRole('button', { name: /Bắt đầu nghỉ giãn cơ/ }).click();
     await poll(async () => (await read(page, 'stretch_runtime_state')).some(r => r.user_id === A && r.status === 'resting'));
@@ -118,8 +134,8 @@ try {
     assert.equal(await page.getByRole('dialog', { name: 'Nhắc nhở giãn cơ' }).count(), 0);
     assert.doesNotMatch(await page.locator('body').innerText(), /A private|Guest private/);
     await add(page, 'B private');
-    await page.locator('article').filter({ hasText: 'B private' }).getByRole('button', { name: 'Mở Focus Mode', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Focus Mode', exact: true }).waitFor();
+    await page.locator('article').filter({ hasText: 'B private' }).getByRole('button', { name: 'Mở chế độ tập trung', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Chế độ tập trung', exact: true }).waitFor();
     await switchAccount(null);
     const guestRows = (await read(page, 'tasks')).filter(r => r.user_id === 'local_guest');
     for (const row of guestRows) await page.locator('article').filter({ hasText: row.title }).waitFor();
@@ -132,9 +148,9 @@ try {
     assert.deepEqual((await read(page, 'stretch_runtime_state')).find(r => r.user_id === A).paused_task_ids, runtime.paused_task_ids);
     await switchAccount(B);
     await page.locator('article').filter({ hasText: 'B private' }).getByRole('button').filter({ hasText: 'B private' }).click();
-    await page.getByRole('dialog', { name: 'Chi tiết Task' }).waitFor();
+    await page.getByRole('dialog', { name: 'Chi tiết việc' }).waitFor();
     await switchAccount(null);
-    assert.equal(await page.getByRole('dialog', { name: 'Chi tiết Task' }).count(), 0);
+    assert.equal(await page.getByRole('dialog', { name: 'Chi tiết việc' }).count(), 0);
     return { controlledAuthProvider: true, retainedPausedOwner: A, guestIsolated: true, guestTaskOwner: originalGuest.user_id };
   }, true);
 

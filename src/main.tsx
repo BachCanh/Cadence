@@ -5,6 +5,10 @@ import './fonts.css';
 import App from './App';
 import { AuthSyncProvider, useAuthSync } from './contexts/AuthSyncContext';
 import { DataErrorBoundary } from './components/DataErrorBoundary';
+import { db } from './db/dexie';
+import { installPageLifecycle } from './runtime/pageLifecycle';
+
+installPageLifecycle(db);
 
 function AccountApp() {
   const { activeUserId } = useAuthSync();

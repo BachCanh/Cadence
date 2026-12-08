@@ -1,4 +1,4 @@
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import {
   Suspense,
   lazy,
@@ -84,6 +84,8 @@ export function App() {
     dismissToast,
     finishPomodoroBreak,
     skipPomoBreak,
+    backgroundAudio,
+    backgroundRuntime,
   } = useRuntimeTicker(userId, ready, logicalDate, settings);
 
   const { theme, setTheme } = useTheme(userId, settings?.theme ?? 'system');
@@ -111,6 +113,7 @@ export function App() {
     },
     [ready, userId],
     [] as TimeSession[],
+    backgroundAudio,
   );
 
   const allUserTasks = useLiveQuery(
@@ -127,11 +130,14 @@ export function App() {
     () => (ready ? db.pomo_runtime_state.where('user_id').equals(userId).toArray() : []),
     [ready, userId],
     [] as PomoRuntimeState[],
+    backgroundAudio,
   );
 
   const stretchState = useLiveQuery(
     () => (ready ? db.stretch_runtime_state.get(userId) : undefined),
     [ready, userId],
+    undefined,
+    backgroundAudio,
   );
 
   const activeSessions = useMemo(
@@ -142,7 +148,7 @@ export function App() {
   const focusWorking = focusTaskId !== null && activeSessions.some(session => session.task_id === focusTaskId) &&
     !pomoStates.some(state => state.task_id === focusTaskId && state.phase !== 'work') &&
     stretchState?.status !== 'resting';
-  const audio = useAudioRuntime(userId, ready, settings?.sound_enabled ?? true, focusTaskId, focusWorking);
+  const audio = useAudioRuntime(userId, ready, settings?.sound_enabled ?? true, focusTaskId, focusWorking, backgroundRuntime);
 
   const closedElapsedByTaskId = useMemo(() => {
     const map = new Map<string, number>();

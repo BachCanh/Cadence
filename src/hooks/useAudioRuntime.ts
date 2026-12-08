@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import { alarmDeadline, AUDIO_LEASE_MS, DEFAULT_AUDIO_PREFERENCES, pendingAlarms } from '@/engines/audioEngine';
 import { claimAudioLease, dismissAlarms, getAudioState, releaseAudioLease, silenceAlarms, updateAudioPreferences } from '@/db/repositories/audioRepo';
 import type { FocusPreset } from '@/types/audio';
 import { audioPlayer } from '@/utils/sound';
+import { isPageFrozen } from '@/runtime/pageLifecycle';
 
-export function useAudioRuntime(userId: string, ready: boolean, soundEnabled: boolean, focusTaskId: string | null, focusWorking: boolean) {
-  const runtime = useLiveQuery(() => ready ? getAudioState(userId) : undefined, [userId, ready]);
+export function useAudioRuntime(userId: string, ready: boolean, soundEnabled: boolean, focusTaskId: string | null, focusWorking: boolean, backgroundRuntime = false) {
   const status = useSyncExternalStore(audioPlayer.subscribe, audioPlayer.getSnapshot);
+  const runtime = useLiveQuery(() => ready ? getAudioState(userId) : undefined, [userId, ready], undefined,
+    backgroundRuntime || status.focusPlaying || status.alarmPlaying);
   const [now, setNow] = useState(Date.now);
   const [ownsAudio, setOwnsAudio] = useState(false);
   const [leaseUntil, setLeaseUntil] = useState(0);
@@ -45,14 +47,14 @@ export function useAudioRuntime(userId: string, ready: boolean, soundEnabled: bo
     let active = true, busy = false;
     const ownerId = owner.current;
     const claim = async () => {
-      if (busy) return;
+      if (busy || isPageFrozen()) return;
       busy = true;
       try {
         const claimedAt = Date.now();
         const owns = needsAudio && await claimAudioLease(userId, ownerId, claimedAt);
         if (active) { setOwnsAudio(owns); setLeaseUntil(owns ? claimedAt + AUDIO_LEASE_MS : 0); }
         else if (owns) await releaseAudioLease(userId, ownerId);
-      } catch { if (active) setError('Không lưu được trạng thái âm thanh. Hãy thử tải lại.'); }
+      } catch { if (active && !isPageFrozen()) setError('Không lưu được trạng thái âm thanh. Hãy thử tải lại.'); }
       finally { busy = false; }
     };
     void claim();
