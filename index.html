@@ -16,9 +16,29 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>Cadence</title>
-  </head>
+    <style>
+      html,body{margin:0;background:#f7f5f0}
+      @media (prefers-color-scheme:dark){html,body{background:#0e0d0b}}
+      .boot{min-height:100dvh;display:grid;place-items:center;align-content:center;gap:20px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#57534e;background:#f7f5f0;text-align:center}
+      @media (prefers-color-scheme:dark){.boot{color:#b5afa6;background:#0e0d0b}}
+      .boot-mark{width:64px;height:64px;border-radius:18px;background:#c2410c;display:grid;place-items:center;animation:boot-pulse 1.8s ease-in-out infinite}
+      @media (prefers-color-scheme:dark){.boot-mark{background:#f97316}}
+      .boot-mark svg{width:34px;height:34px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:60;animation:boot-draw 1.8s ease-in-out infinite}
+      .boot-name{font-size:20px;font-weight:700;letter-spacing:-.01em;color:#1c1917}
+      @media (prefers-color-scheme:dark){.boot-name{color:#f5f2ec}}
+      .boot-bar{width:120px;height:3px;border-radius:3px;background:rgba(127,127,127,.25);overflow:hidden}
+      .boot-bar i{display:block;width:40%;height:100%;border-radius:3px;background:#c2410c;animation:boot-slide 1.3s ease-in-out infinite}
+      @media (prefers-color-scheme:dark){.boot-bar i{background:#f97316}}
+      .boot-text{font-size:12px;margin:0;min-height:16px}
+      .boot-slow{opacity:0;animation:boot-fade .4s ease 6s forwards}
+      @keyframes boot-pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(249,115,22,.35)}50%{transform:scale(1.06);box-shadow:0 0 0 14px rgba(249,115,22,0)}}
+      @keyframes boot-draw{0%{stroke-dashoffset:60}60%,100%{stroke-dashoffset:0}}
+      @keyframes boot-slide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+      @keyframes boot-fade{to{opacity:1}}
+      @media (prefers-reduced-motion:reduce){.boot-mark,.boot-mark svg,.boot-bar i{animation:none}.boot-mark svg{stroke-dashoffset:0}}
+    </style>  </head>
   <body class="antialiased">
-    <div id="root"></div>
+    <div id="root"><div class="boot" role="status" aria-live="polite"><div class="boot-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div><div class="boot-name">Cadence</div><div class="boot-bar"><i></i></div><p class="boot-text">Đang khởi tạo…</p><p class="boot-text boot-slow">Mạng chậm, ứng dụng vẫn đang tải…</p></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -267,9 +267,15 @@ export function App() {
 
   if (!ready || !settings) {
     return (
-      <main className="min-h-dvh bg-[var(--canvas)] text-[var(--muted-text)] grid place-items-center text-xs">
-        Đang khởi tạo Cadence...
-      </main>
+      <div className="boot" role="status" aria-live="polite">
+        <div className="boot-mark">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
+        </div>
+        <div className="boot-name">Cadence</div>
+        <div className="boot-bar"><i /></div>
+        <p className="boot-text">Đang khởi tạo…</p>
+        <p className="boot-text boot-slow">Mạng chậm, ứng dụng vẫn đang tải…</p>
+      </div>
     );
   }
 

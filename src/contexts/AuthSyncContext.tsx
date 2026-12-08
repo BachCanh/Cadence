@@ -53,8 +53,23 @@ export interface AuthSyncContextValue {
 
 const AuthSyncContext = createContext<AuthSyncContextValue | null>(null);
 
+/** Last session Supabase persisted locally, so a returning user needs no network round-trip to open the app. */
+function readStoredUser(): User | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !/^sb-.+-auth-token$/.test(key)) continue;
+      const user = (JSON.parse(localStorage.getItem(key) ?? 'null') as { user?: User } | null)?.user;
+      if (user?.id) return user;
+    }
+  } catch { /* corrupt or unavailable storage: fall back to the network check */ }
+  return null;
+}
+
+const BOOT_GATE_MAX_MS = 6000;
+
 export function AuthSyncProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => (isSupabaseConfigured ? readStoredUser() : null));
   const [isAuthChecked, setIsAuthChecked] = useState<boolean>(
     () => !isSupabaseConfigured,
   );
@@ -107,7 +122,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
         cleanAuthParamsFromUrl();
         setUser(session.user);
       } else if (event === 'INITIAL_SESSION') {
-        setUser((prev) => prev ?? null);
+        setUser(null);
       }
       setIsAuthChecked(true);
     });
@@ -188,6 +203,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
 
     const uid = userId;
     let cancelled = false;
+    let gateTimer: number | null = null;
     let unsubRealtime = () => {};
 
     const bootstrapUserSync = async () => {
@@ -197,6 +213,10 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
         const readyKey = `cadence_account_ready/${uid}`;
         let seenBefore = false;
         try { seenBefore = localStorage.getItem(readyKey) === '1'; } catch { /* storage unavailable */ }
+        // Data seeded by an earlier bootstrap proves this device already holds the account.
+        if (!seenBefore) seenBefore = Boolean(await db.user_settings.get(uid).catch(() => undefined));
+        // A slow or stalled network must never keep the splash up: sync continues behind the UI.
+        gateTimer = window.setTimeout(() => { if (!cancelled) setBootstrappedUserId(uid); }, BOOT_GATE_MAX_MS);
         if (seenBefore && initializedUserRef.current !== uid) {
           // Local-first: this device already holds the account data, so open the app now
           // and let the full pull/push continue in the background.
@@ -295,6 +315,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      if (gateTimer !== null) window.clearTimeout(gateTimer);
       unsubRealtime();
       unsubOutbox();
       if (flushTimer !== null) {
