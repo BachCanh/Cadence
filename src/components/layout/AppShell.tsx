@@ -36,7 +36,6 @@ export interface AppShellProps {
   selectedTagFilter: string | null;
   onSelectTagFilter: (tagId: string | null) => void;
   onOpenRecurringSettings?: () => void;
-  hasActiveTimersBar?: boolean;
   children: ReactNode;
 }
 
@@ -67,7 +66,6 @@ export function AppShell({
   selectedTagFilter,
   onSelectTagFilter,
   onOpenRecurringSettings,
-  hasActiveTimersBar = false,
   children,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
@@ -374,9 +372,7 @@ export function AppShell({
           <div
             className={cn(
               'max-w-4xl mx-auto px-4 sm:px-6 lg:px-10 pt-4 lg:pt-10 lg:pb-28',
-              hasActiveTimersBar
-                ? 'pb-[calc(11rem+env(safe-area-inset-bottom))]'
-                : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))]',
+              'pb-[calc(var(--mobile-fab-bottom,calc(4.65rem+env(safe-area-inset-bottom)))+5rem)]',
             )}
           >
             {children}

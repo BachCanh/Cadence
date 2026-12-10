@@ -105,12 +105,14 @@
     outline-offset: 2px;
   }
 
-  @media (max-width: 1023px) {
-    input:not([type]),
-    input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="number"], [type="time"]),
-    textarea {
-      font-size: 16px;
-    }
+}
+
+/* Keep mobile editors above Safari's focus-zoom threshold, including text-xs utilities. */
+@media (max-width: 1023px) {
+  input:not([type]),
+  input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="number"], [type="time"]),
+  textarea {
+    font-size: 16px;
   }
 }
 

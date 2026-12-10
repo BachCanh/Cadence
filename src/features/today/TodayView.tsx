@@ -235,7 +235,6 @@ export function TodayView({
   const hasActiveFilter =
     searchQuery.trim().length > 0 || priorityFilter !== 'all';
   const filterBarOpen = showMobileFilter || hasActiveFilter;
-  const hasRunningAny = activeSessions.length > 0;
 
   return (
     <div className="today-view">
@@ -484,12 +483,11 @@ export function TodayView({
       <button
         type="button"
         aria-label="Thêm việc mới"
+        id="mobile-quick-add"
         onClick={() => setQuickAddSheetOpen(true)}
         className={cn(
           'lg:hidden fixed right-4 z-30 min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-semibold text-sm inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(14,13,11,0.22)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] active:scale-[0.97] transition-transform',
-          hasRunningAny
-            ? 'bottom-[calc(8.25rem+env(safe-area-inset-bottom))]'
-            : 'bottom-[calc(4.65rem+env(safe-area-inset-bottom))]',
+          'bottom-[var(--mobile-fab-bottom,calc(4.65rem+env(safe-area-inset-bottom)))]',
         )}
       >
         <Plus size={18} strokeWidth={2.5} />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { sessionElapsedSec } from '@/utils/sessionElapsed';
 import {
   Activity,
@@ -48,10 +48,13 @@ export function ActiveTimersBar({
   onOpenStretchEarly,
 }: ActiveTimersBarProps) {
   const [expanded, setExpanded] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (pomoBreakStates.length > 0) setExpanded(true);
-  }, [pomoBreakStates.length]);
+    else if (activeSessions.length < 2) setExpanded(false);
+  }, [pomoBreakStates.length, activeSessions.length]);
 
   const stretchIntervalMin = settings?.stretch_interval_min ?? 60;
   const stretchIntervalSec = stretchIntervalMin * 60;
@@ -90,6 +93,41 @@ export function ActiveTimersBar({
     pomoBreakStates.length === 0 &&
     liveActiveStretchSec === 0;
 
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const measure = () => {
+      const bar = barRef.current;
+      if (!bar || hideOnMobile || window.innerWidth >= 1024) {
+        root.style.removeProperty('--mobile-fab-bottom');
+        if (listRef.current) listRef.current.style.maxHeight = '';
+        return;
+      }
+      let top = bar.getBoundingClientRect().top;
+      if (listRef.current) {
+        const fab = document.getElementById('mobile-quick-add');
+        const header = document.querySelector('header');
+        const safeTop = header ? parseFloat(getComputedStyle(header).paddingTop) || 0 : 0;
+        const fabHeight = fab?.getBoundingClientRect().height ?? 48;
+        listRef.current.style.maxHeight = `${Math.max(44, Math.min(window.innerHeight / 2, 340, top - fabHeight - safeTop - 24))}px`;
+        if (expanded) top = Math.min(top, listRef.current.getBoundingClientRect().top);
+      }
+      root.style.setProperty('--mobile-fab-bottom', `${Math.max(0, window.innerHeight - top) + 8}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    if (barRef.current) observer.observe(barRef.current);
+    if (listRef.current) observer.observe(listRef.current);
+    window.addEventListener('resize', measure);
+    window.visualViewport?.addEventListener('resize', measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      window.visualViewport?.removeEventListener('resize', measure);
+      root.style.removeProperty('--mobile-fab-bottom');
+      if (listRef.current) listRef.current.style.maxHeight = '';
+    };
+  }, [expanded, hasAnyItem, hideOnMobile]);
+
   if (!hasAnyItem) {
     return null;
   }
@@ -113,20 +151,22 @@ export function ActiveTimersBar({
 
   return (
     <div
+      ref={barRef}
+      data-testid="active-timers-bar"
       className={cn(
         'fixed z-30 bottom-[calc(4.35rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]',
         hideOnMobile && 'hidden lg:block',
       )}
     >
-      <div className="relative flex items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_8px_24px_rgba(14,13,11,0.16)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
+      <div className="relative flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_8px_24px_rgba(14,13,11,0.16)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
         {/* Mobile Collapsed Summary Bar */}
-        <div className="lg:hidden flex items-center gap-1 flex-1 min-w-0">
+        <div className="lg:hidden flex flex-wrap items-center gap-1 flex-1 min-w-[min(100%,14rem)]">
           {primarySession ? (
             <>
               <button
                 type="button"
                 onClick={() => onOpenFocus(primarySession.task_id)}
-                className="min-h-11 flex-1 min-w-0 flex items-center gap-2 px-2.5 rounded-xl text-left hover:bg-[var(--surface-2)] transition-colors"
+                className="min-h-11 flex-1 min-w-[min(100%,7rem)] flex items-center gap-2 px-2.5 rounded-xl text-left hover:bg-[var(--surface-2)] transition-colors"
               >
                 <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse shrink-0" />
                 <span className="text-xs font-medium truncate text-[var(--text)]">
@@ -151,7 +191,7 @@ export function ActiveTimersBar({
               aria-expanded={expanded}
               aria-controls="active-timer-list"
               onClick={() => setExpanded((v) => !v)}
-              className="min-h-11 flex-1 min-w-0 flex items-center gap-2 px-2.5 rounded-xl text-left"
+              className="min-h-11 flex-1 min-w-[min(100%,7rem)] flex items-center gap-2 px-2.5 rounded-xl text-left"
             >
               <span className="w-2 h-2 rounded-full bg-[var(--green)] shrink-0" />
               <span className="text-xs font-medium truncate text-[var(--green)]">
@@ -189,6 +229,7 @@ export function ActiveTimersBar({
 
         {/* Desktop inline list + Mobile expanded popover */}
         <div
+          ref={listRef}
           id="active-timer-list"
           className={cn(
             'lg:flex items-center gap-2.5 flex-1 min-w-0 overflow-x-auto',
@@ -210,10 +251,10 @@ export function ActiveTimersBar({
             return (
               <div
                 key={session.id}
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] shrink-0"
+                className="flex flex-wrap lg:flex-nowrap items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)] shrink-0"
               >
                 <span className="w-2 h-2 rounded-full bg-[var(--primary)] animate-pulse shrink-0" />
-                <span className="text-xs font-medium flex-1 min-w-0 lg:flex-initial lg:max-w-[150px] truncate">
+                <span className="text-xs font-medium flex-1 min-w-[6rem] lg:min-w-0 lg:flex-initial lg:max-w-[150px] truncate">
                   {task?.title ?? 'Việc đang làm'}
                 </span>
                 <span className="hidden sm:inline-block text-[11px] px-1.5 py-0.5 rounded border border-[var(--border)] text-[var(--muted-text)] shrink-0">

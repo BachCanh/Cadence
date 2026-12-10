@@ -105,7 +105,7 @@ function TaskCardContent({
           aria-label="Kéo để sắp xếp"
           {...attributes}
           {...listeners}
-          className="touch-none cursor-grab active:cursor-grabbing w-7 min-h-11 lg:w-6 lg:min-h-7 grid place-items-center text-[var(--faint)] opacity-70 lg:opacity-35 lg:group-hover:opacity-85 shrink-0"
+          className="touch-none cursor-grab active:cursor-grabbing w-[24px] min-h-[44px] lg:w-6 lg:min-h-7 grid place-items-center text-[var(--faint)] opacity-70 lg:opacity-35 lg:group-hover:opacity-85 shrink-0"
         >
           <GripVertical size={15} />
         </button>
@@ -118,7 +118,7 @@ function TaskCardContent({
             e.stopPropagation();
             onToggleComplete(task);
           }}
-          className="min-h-11 min-w-11 lg:min-h-7 lg:min-w-7 -ml-1 lg:ml-0 grid place-items-center shrink-0"
+          className="min-h-[44px] min-w-[44px] lg:min-h-7 lg:min-w-7 -ml-1 lg:ml-0 grid place-items-center shrink-0"
         >
           <span
             className={cn(
@@ -282,7 +282,7 @@ function TaskCardContent({
               onToggleTimer(task);
             }}
             className={cn(
-              'min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-lg border grid place-items-center shrink-0 transition-colors active:scale-[0.97]',
+              'min-h-[44px] min-w-[44px] lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-lg border grid place-items-center shrink-0 transition-colors active:scale-[0.97]',
               isRunning
                 ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-ink)]'
                 : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--primary)]',
@@ -303,7 +303,7 @@ function TaskCardContent({
               e.stopPropagation();
               onOpenFocus(task);
             }}
-            className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-lg grid place-items-center text-[var(--muted-text)] hover:text-[var(--primary)] hover:bg-[var(--surface-2)] shrink-0"
+            className="min-h-[44px] min-w-[44px] lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-lg grid place-items-center text-[var(--muted-text)] hover:text-[var(--primary)] hover:bg-[var(--surface-2)] shrink-0"
           >
             <Focus size={17} />
           </button>

@@ -8,7 +8,7 @@ import {
   Tag as TagIcon,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { db } from '@/db/dexie';
 import { updateUserSettings } from '@/db/repositories/settingsRepo';
 import { createTask } from '@/db/repositories/taskRepo';
@@ -57,6 +57,7 @@ export function SmartQuickAdd({
   onTaskCreated,
 }: SmartQuickAddProps) {
   const [input, setInput] = useState('');
+  const voiceStatusId = useId();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const internalRef = useRef<HTMLInputElement>(null);
@@ -231,7 +232,7 @@ export function SmartQuickAdd({
           aria-label={isListening ? 'Dừng thu âm' : 'Nhập bằng giọng nói'}
           aria-pressed={isListening || isStarting}
           aria-busy={isStarting}
-          aria-describedby="voice-status"
+          aria-describedby={voiceStatusId}
           title={
             disabledReason ??
             (isListening ? 'Dừng thu âm' : `Nhập giọng nói (${voiceLang})`)
@@ -262,7 +263,8 @@ export function SmartQuickAdd({
 
       {showVoiceStatus && (
         <div
-          id="voice-status"
+          id={voiceStatusId}
+          data-testid="voice-status"
           role="status"
           aria-live="polite"
           className={cn(
