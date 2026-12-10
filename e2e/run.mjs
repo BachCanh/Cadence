@@ -3,11 +3,13 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
-import { baseURL, outputRoot, port, root } from './config.mjs';
+import { baseURL, buildFingerprint, outputRoot, port, root } from './config.mjs';
 
 const scenarios = [
   ['pwa-audio', 'pwa-audio.mjs'],
   ['app-flows', 'app-flows.mjs'],
+  ['task-editing-and-dock', 'task-editing-and-dock.mjs'],
+  ['account-password', 'account-password.mjs'],
   ['mobile-layout-repair', 'mobile-layout-repair.mjs'],
   ['mobile-floating-state', 'mobile-floating-state.mjs'],
   ['mobile-touch-audit', 'mobile-touch-audit.mjs'],
@@ -93,7 +95,12 @@ async function checkPortFree() {
 
 try {
   await checkPortFree();
-  if (!args.includes('--skip-build')) await run(['node_modules/vite/bin/vite.js', 'build'], 'production-build');
+  if (!args.includes('--skip-build')) {
+    process.env.VITE_SUPABASE_URL = 'https://cadence-e2e.supabase.co';
+    process.env.VITE_SUPABASE_ANON_KEY = 'cadence-e2e-contract-fixture';
+    await run(['node_modules/vite/bin/vite.js', 'build'], 'production-build');
+    fs.writeFileSync(path.join(outputRoot, 'logs/build-context.json'), JSON.stringify({ fingerprint: buildFingerprint(), supabaseUrl: process.env.VITE_SUPABASE_URL }));
+  }
   assert.ok(fs.existsSync(path.join(root, 'dist/index.html')), 'Build dist/ first or omit --skip-build');
   preview = launch(['node_modules/vite/bin/vite.js', 'preview', '--host=127.0.0.1', `--port=${port}`, '--strictPort'], 'preview');
   const deadline = Date.now() + 60000;

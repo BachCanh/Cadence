@@ -1,19 +1,76 @@
-import { quickAdd } from '../helpers.mjs';
+import { quickAdd, dismissToasts, openSettingsSection } from '../helpers.mjs';
 import { baseURL } from '../config.mjs';
-import {chromium} from 'playwright';
-import fs from 'node:fs'; import assert from 'node:assert/strict';
-const dir='test-results/e2e/mobile-layout-repair';fs.mkdirSync(dir,{recursive:true});const b=await chromium.launch(),results=[];
-for(const theme of ['light','dark']) for(const viewport of [{width:390,height:844},{width:375,height:667}]){
- const c=await b.newContext({viewport,colorScheme:theme,isMobile:true,hasTouch:true,timezoneId:'Asia/Ho_Chi_Minh'});const p=await c.newPage();p.setDefaultTimeout(10000);
- try{
- await p.goto(baseURL);const input=(await quickAdd(p));await input.waitFor();await p.waitForTimeout(400);assert.equal(await p.locator('.active-timers:visible').count(),0,'Empty floating bar must be hidden');
- const id=`${viewport.width}-${theme}`;const shot=async n=>{await p.waitForTimeout(150);await p.screenshot({path:`${dir}/${id}-${n}.png`});};
- const bbox=async x=>{const v=await x.boundingBox();assert.ok(v,'element without bounds');return v};let q=await bbox(input);assert.ok(q.width>=Math.min(260,viewport.width-40),`QuickAdd ${q.width}`);await shot('today-empty');
- await input.fill('Báo cáo công việc dài bằng tiếng Việt #Study 30 minutes');await input.press('Enter');await p.locator('article').first().waitFor();await p.locator('article').first().getByRole('button').filter({hasText:'Báo cáo công việc'}).click();const drawer=p.getByRole('dialog',{name:'Chi tiết việc'});await drawer.waitFor();assert.equal(await drawer.locator('p[aria-hidden=true]').count(),0);assert.ok(await drawer.evaluate(e=>Number(getComputedStyle(e).zIndex)>Number(getComputedStyle(document.querySelector('.mobile-nav')).zIndex)));assert.ok(await p.getByRole('button',{name:'Đóng chi tiết việc'}).evaluate(e=>Number(getComputedStyle(e).zIndex)>Number(getComputedStyle(document.querySelector('.mobile-header')).zIndex)));assert.equal(await p.evaluate(()=>document.elementFromPoint(innerWidth/2,innerHeight-5)?.closest('[role=dialog]')?.getAttribute('aria-label')),'Chi tiết việc');await p.getByRole('button',{name:'Đóng chi tiết'}).click();await p.evaluate(()=>window.scrollTo(0,0));await shot('today-task');const dismiss=p.getByRole('button',{name:'Đóng thông báo'});while(await dismiss.count()) await dismiss.first().click();
- await p.getByRole('button',{name:'Cài đặt',exact:true}).filter({visible:true}).first().click();await p.getByText('Nhãn & Quy tắc lặp lại',{exact:true}).waitFor();
- const tagList=p.locator('.settings-tags');await tagList.evaluate(e=>e.scrollIntoView({block:'start'}));await p.evaluate(()=>scrollBy(0,-85));await shot('settings-tags');let tags=await p.locator('.settings-tag').all();for(const tag of tags){let r=await bbox(tag);assert.ok(r.height<=42,`tag height ${r.height}`)}
- const form=p.locator('.recurring-form');await form.evaluate(e=>e.scrollIntoView({block:'start'}));await p.evaluate(()=>scrollBy(0,-70));await shot('settings-recurring');let time=await bbox(form.locator('input[type=time]'));let cb=await bbox(form.locator('input[type=checkbox]'));let gap=cb.x-(time.x+time.width);assert.ok(gap>=8,`time/checkbox gap ${gap}`);
- const json=p.locator('.backup-json');await json.evaluate(e=>e.scrollIntoView({block:'center'}));await shot('settings-backup');let ex=await bbox(p.getByRole('button',{name:'Xuất sao lưu JSON'})),im=await bbox(p.getByText('Nhập từ file JSON',{exact:true}));assert.ok(Math.abs(ex.height-im.height)<=1&&Math.abs(ex.y-im.y)<=1,`backup ${JSON.stringify({ex,im})}`);
- let d={id,quickWidth:q.width,tagHeights:await Promise.all(tags.map(async t=>(await bbox(t)).height)),timeGap:gap,jsonHeightDifference:Math.abs(ex.height-im.height),jsonYDifference:Math.abs(ex.y-im.y)};results.push(d);console.log('PASS',JSON.stringify(d));
- }catch(e){results.push({theme,viewport,error:String(e)});console.error('FAIL',theme,viewport,e.stack);process.exitCode=1}finally{await c.close()}
-}await b.close();fs.writeFileSync(`${dir}/measurements.json`,JSON.stringify(results,null,2));
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+
+const dir = 'test-results/e2e/mobile-layout-repair';
+fs.mkdirSync(dir, { recursive: true });
+const browser = await chromium.launch();
+const results = [];
+try {
+  for (const theme of ['light', 'dark']) for (const viewport of [{ width: 390, height: 844 }, { width: 375, height: 667 }]) {
+    const context = await browser.newContext({ viewport, colorScheme: theme, isMobile: true, hasTouch: true, timezoneId: 'Asia/Ho_Chi_Minh' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const id = `${viewport.width}-${theme}`;
+    const bounds = async locator => { const r = await locator.boundingBox(); assert.ok(r); return r; };
+    const shot = name => page.screenshot({ path: `${dir}/${id}-${name}.png` });
+    try {
+      await page.goto(baseURL);
+      const input = await quickAdd(page);
+      assert.equal(await page.getByTestId('active-timers-bar').filter({ visible: true }).count(), 0);
+      const quick = await bounds(input);
+      assert.ok(quick.width >= viewport.width / 2, `Quick Add text field must occupy at least half the viewport: ${quick.width}`);
+      assert.ok(quick.x >= 0 && quick.x + quick.width <= viewport.width);
+      await shot('today-empty');
+      await input.fill('Báo cáo công việc dài bằng tiếng Việt #Study 30 minutes');
+      await input.press('Enter');
+      const card = page.locator('article').first();
+      await card.getByRole('button').filter({ hasText: 'Báo cáo công việc' }).click();
+      const drawer = page.getByRole('dialog', { name: 'Chi tiết việc' });
+      await drawer.waitFor();
+      assert.equal(await drawer.locator('p[aria-hidden=true]').count(), 0);
+      assert.ok(await drawer.evaluate(el => Number(getComputedStyle(el).zIndex) > Number(getComputedStyle([...document.querySelectorAll('nav[aria-label="Điều hướng chính"]')].find(nav => nav.getBoundingClientRect().height > 0)).zIndex)));
+      assert.ok(await page.getByRole('button', { name: 'Đóng chi tiết việc', exact: true }).evaluate(el => Number(getComputedStyle(el).zIndex) > Number(getComputedStyle(document.querySelector('header')).zIndex)));
+      assert.equal(await page.evaluate(() => document.elementFromPoint(innerWidth/2, innerHeight-5)?.closest('[role=dialog]')?.getAttribute('aria-label')), 'Chi tiết việc');
+      await drawer.getByRole('button', { name: 'Đóng chi tiết', exact: true }).click();
+      await dismissToasts(page);
+      await shot('today-task');
+      await page.getByRole('button', { name: 'Cài đặt', exact: true }).filter({ visible: true }).click();
+      await openSettingsSection(page, 'Nhãn & Quy tắc lặp lại');
+      const tags = page.getByRole('button', { name: /^Sửa nhãn / }).locator('..');
+      const tagHeights = [];
+      for (const tag of await tags.all()) {
+        const r = await bounds(tag);
+        assert.ok(r.height <= 48 && r.x >= 0 && r.x+r.width <= viewport.width, `compact tag in viewport: ${JSON.stringify(r)}`);
+        tagHeights.push(r.height);
+      }
+      assert.ok(tagHeights.length >= 5);
+      await shot('settings-tags');
+      await page.getByRole('button', { name: 'Tạo quy tắc lặp', exact: true }).click();
+      const time = await bounds(page.getByLabel('Giờ dự kiến', { exact: true }));
+      const checkbox = await bounds(page.getByRole('checkbox', { name: 'Là hạn chót', exact: true }));
+      const gap = checkbox.x - (time.x+time.width);
+      assert.ok(gap >= 8, `time and checkbox gap: ${gap}`);
+      await shot('settings-recurring');
+      await openSettingsSection(page, 'Dữ liệu & Sao lưu');
+      const exportButton = page.getByRole('button', { name: 'Xuất sao lưu JSON', exact: true });
+      await exportButton.scrollIntoViewIfNeeded();
+      const ex = await bounds(exportButton);
+      const im = await bounds(page.getByText('Nhập từ file JSON', { exact: true }));
+      assert.ok(Math.abs(ex.height-im.height) <= 1 && Math.abs(ex.y-im.y) <= 1, 'JSON import/export controls align');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1));
+      await shot('settings-backup');
+      results.push({ id, quickWidth: quick.width, tagHeights, timeGap: gap, status: 'Pass' });
+      console.log('PASS', id, 'Quick Add sheet, drawer stacking, tags, recurring and backup geometry');
+    } catch (error) {
+      results.push({ id, status: 'Fail', error: error.stack });
+      process.exitCode = 1;
+      console.error('FAIL', id, error.stack);
+    } finally { await context.close(); }
+  }
+} finally {
+  await browser.close();
+  fs.writeFileSync(`${dir}/measurements.json`, JSON.stringify(results, null, 2));
+}

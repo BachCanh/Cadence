@@ -32,7 +32,33 @@ export async function startPomodoro(page, card) {
     await card.getByRole('button', { name: 'Mở chế độ tập trung', exact: true }).click();
     const focus = page.getByRole('dialog', { name: 'Chế độ tập trung', exact: true });
     await focus.getByRole('button', { name: 'Pomodoro', exact: true }).click();
-    await focus.getByRole('button', { name: 'Bắt đầu', exact: true }).click();
+    await focus.getByRole('button', { name: /^(Bắt đầu|Tiếp tục)$/, exact: true }).click();
     await focus.getByRole('button', { name: 'Thoát chế độ tập trung', exact: true }).first().click();
   }
+}
+
+export async function readStore(page, store) {
+  return page.evaluate(async store => {
+    const database = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('cadence_db');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = database.transaction(store).objectStore(store).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { database.close(); }
+  }, store);
+}
+
+export async function waitForInvariant(check, message, timeout = 10000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  throw new Error(`Timed out: ${message}`);
 }

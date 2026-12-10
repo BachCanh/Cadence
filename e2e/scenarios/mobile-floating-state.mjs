@@ -25,7 +25,7 @@ try {
       });
       await page.reload();
       await page.getByRole('dialog', {name: 'Nhắc nhở giãn cơ'}).waitFor();
-      const bar = page.locator('.active-timers');
+      const bar = page.getByTestId('active-timers-bar');
       await bar.waitFor({state: 'attached'});
       assert.equal(await bar.isVisible(), !mobile, 'zero accumulated time hides the bar on mobile only');
       console.log('PASS floating bar with zero accumulated time', mobile ? 'mobile' : 'desktop');
