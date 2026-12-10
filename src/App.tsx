@@ -13,6 +13,7 @@ import { ToastStack } from '@/components/layout/ToastStack';
 import { db } from '@/db/dexie';
 import { listTags } from '@/db/repositories/tagRepo';
 import { listTasksByDate } from '@/db/repositories/taskRepo';
+import { getActiveSessionForTask } from '@/db/repositories/sessionRepo';
 import { pauseTimer, startTimer } from '@/engines/timerEngine';
 import { useAuthSync } from '@/contexts/AuthSyncContext';
 import { FocusModeOverlay } from '@/features/focus/FocusModeOverlay';
@@ -213,18 +214,13 @@ export function App() {
   const handleToggleSelectedTimer = useCallback(() => {
     const targetId = keyboardTaskId ?? todaySelectableTasks[0]?.id;
     if (!targetId) return;
-    const isRunning = activeSessions.some((s) => s.task_id === targetId);
-    if (isRunning) {
-      void pauseTimer({ taskId: targetId, now: new Date(), database: db });
-    } else {
-      void startTimer({
-        taskId: targetId,
-        mode: 'stopwatch',
-        now: new Date(),
-        database: db,
-      });
-    }
-  }, [keyboardTaskId, todaySelectableTasks, activeSessions]);
+    void getActiveSessionForTask(targetId, db)
+      .then(async active => {
+        if (active) await pauseTimer({ taskId: targetId, now: new Date(), database: db });
+        else await startTimer({ taskId: targetId, mode: 'stopwatch', now: new Date(), database: db });
+      })
+      .catch(() => pushToast({ message: 'Chưa thay đổi được đồng hồ. Vui lòng thử lại.', tone: 'warning' }));
+  }, [keyboardTaskId, todaySelectableTasks, pushToast]);
 
   const handleOpenSelectedFocus = useCallback(() => {
     const targetId = keyboardTaskId ?? todaySelectableTasks[0]?.id;
@@ -237,10 +233,8 @@ export function App() {
       setForceStretchOpen(false);
     } else if (focusTaskId) {
       setFocusTaskId(null);
-    } else if (selectedTaskId) {
-      setSelectedTaskId(null);
     }
-  }, [forceStretchOpen, focusTaskId, selectedTaskId]);
+  }, [forceStretchOpen, focusTaskId]);
 
   useKeyboardShortcuts({
     onFocusQuickAdd: handleFocusQuickAdd,
@@ -382,6 +376,7 @@ export function App() {
 
       {selectedTaskId && !focusTaskId && (
         <TaskDetailDrawer
+          key={`${userId}:${selectedTaskId}`}
           taskId={selectedTaskId}
           userId={userId}
           tags={tags}

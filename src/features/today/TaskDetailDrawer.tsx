@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { db } from '@/db/dexie';
 import { restoreSoftDeletedRecord } from '@/db/repositories/outbox';
@@ -27,6 +27,7 @@ import {
   updateTask,
 } from '@/db/repositories/taskRepo';
 import { pauseTimer } from '@/engines/timerEngine';
+import { useTaskDraft } from '@/hooks/useTaskDraft';
 import type { ToastAction } from '@/hooks/useRuntimeTicker';
 import { cn, formatDurationShort, formatTimeRange } from '@/lib/utils';
 import type { Priority, Tag, TimeSession, TimerMode } from '@/types/models';
@@ -75,7 +76,7 @@ export function TaskDetailDrawer({
 
   const task = useLiveQuery(async () => {
     const t = await db.tasks.get(taskId);
-    return t && t.user_id === userId && t.deleted_at === null ? t : undefined;
+    return t && t.user_id === userId && t.deleted_at === null ? t : null;
   }, [taskId, userId]);
 
   const sessions = useLiveQuery(
@@ -85,41 +86,52 @@ export function TaskDetailDrawer({
     [] as TimeSession[],
   );
 
-  const [titleDraft, setTitleDraft] = useState('');
-  const [notesDraft, setNotesDraft] = useState('');
+  const { draft, change, save, error: draftError } = useTaskDraft(task);
+  const titleDraft = draft.title;
+  const notesDraft = draft.notes;
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const closingRef = useRef(false);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     if (task) {
-      setTitleDraft(task.title);
-      setNotesDraft(task.notes ?? '');
       setSessionDate(task.logical_date);
     }
-  }, [task]);
+  }, [task?.logical_date]);
 
-  const flushDraftsAndClose = useCallback(() => {
-    if (task) {
-      const patch: { title?: string; notes?: string | null } = {};
-      const trimmedTitle = titleDraft.trim();
-      if (trimmedTitle && trimmedTitle !== task.title) {
-        patch.title = trimmedTitle;
-      }
-      const nextNotes = notesDraft.trim() || null;
-      if (nextNotes !== task.notes) {
-        patch.notes = nextNotes;
-      }
-      if (patch.title !== undefined || patch.notes !== undefined) {
-        void updateTask(task.id, patch, db);
-      }
-    }
-    onClose();
-  }, [task, titleDraft, notesDraft, onClose]);
+  const flushDraftsAndClose = useCallback(async () => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    if (await save()) closeRef.current();
+    closingRef.current = false;
+    setClosing(false);
+  }, [save]);
+
+  const saveOnEnter = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    void save();
+  };
 
   useEffect(() => {
-    closeBtnRef.current?.focus();
+    if (task) closeBtnRef.current?.focus();
+  }, [Boolean(task)]);
+
+  useEffect(() => {
+    if (task === null) {
+      onNotify('Việc không còn tồn tại hoặc đã bị xóa.');
+      closeRef.current();
+    }
+  }, [task === null]);
+
+  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        flushDraftsAndClose();
+      if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        void flushDraftsAndClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -151,19 +163,6 @@ export function TaskDetailDrawer({
       ? task.tag_ids.filter((id) => id !== tagId)
       : [...task.tag_ids, tagId];
     await updateTask(task.id, { tag_ids: next }, db);
-  };
-
-  const handleTargetMinutesChange = async (minutesStr: string) => {
-    const num = Number(minutesStr);
-    if (!minutesStr.trim() || Number.isNaN(num) || num <= 0) {
-      await updateTask(task.id, { target_duration_sec: null }, db);
-    } else {
-      await updateTask(
-        task.id,
-        { target_duration_sec: Math.round(num * 60) },
-        db,
-      );
-    }
   };
 
   const handleAddSubtask = async () => {
@@ -262,11 +261,6 @@ export function TaskDetailDrawer({
     });
   };
 
-  const targetMinutes =
-    task.target_duration_sec !== null
-      ? Math.round(task.target_duration_sec / 60)
-      : '';
-
   return (
     <>
       <button
@@ -323,6 +317,7 @@ export function TaskDetailDrawer({
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          {draftError && <p role="alert" className="text-xs text-[var(--rose)] mb-3">{draftError}</p>}
           {tab === 'Details' ? (
             <div className="space-y-4">
               {/* Title + complete checkbox */}
@@ -348,13 +343,10 @@ export function TaskDetailDrawer({
                   type="text"
                   aria-label="Tên việc"
                   value={titleDraft}
-                  onChange={(e) => setTitleDraft(e.target.value)}
-                  onBlur={() => {
-                    const trimmed = titleDraft.trim();
-                    if (trimmed && trimmed !== task.title) {
-                      void updateTask(task.id, { title: trimmed }, db);
-                    }
-                  }}
+                  disabled={closing}
+                  onChange={(e) => change('title', e.target.value)}
+                  onBlur={() => void save()}
+                  onKeyDown={saveOnEnter}
                   className="flex-1 min-h-11 bg-transparent border-0 outline-none text-base font-semibold text-[var(--text)]"
                 />
               </div>
@@ -370,13 +362,9 @@ export function TaskDetailDrawer({
                 <textarea
                   id="drawer-notes"
                   value={notesDraft}
-                  onChange={(e) => setNotesDraft(e.target.value)}
-                  onBlur={() => {
-                    const nextNotes = notesDraft.trim() || null;
-                    if (nextNotes !== task.notes) {
-                      void updateTask(task.id, { notes: nextNotes }, db);
-                    }
-                  }}
+                  disabled={closing}
+                  onChange={(e) => change('notes', e.target.value)}
+                  onBlur={() => void save()}
                   placeholder="Thêm ghi chú..."
                   rows={3}
                   className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-xs text-[var(--text)] outline-none focus:border-[var(--primary)] resize-y"
@@ -453,13 +441,15 @@ export function TaskDetailDrawer({
                   <input
                     id="drawer-target-min"
                     type="number"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     min={0}
-                    value={targetMinutes}
+                    step="any"
+                    disabled={closing}
+                    value={draft.targetMinutes}
                     placeholder="0"
-                    onChange={(e) =>
-                      void handleTargetMinutesChange(e.target.value)
-                    }
+                    onChange={(e) => change('targetMinutes', e.target.value, e.target.validity.badInput)}
+                    onBlur={() => void save()}
+                    onKeyDown={saveOnEnter}
                     className="w-full min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] tabnums outline-none"
                   />
                 </div>

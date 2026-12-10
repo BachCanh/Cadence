@@ -24,6 +24,7 @@ function isEditableElement(target: EventTarget | null): boolean {
 export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): void {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
         options.onEscape();
         return;
