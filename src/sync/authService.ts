@@ -73,6 +73,18 @@ export async function signUpWithEmail(email: string, password: string) {
   });
 }
 
+export async function setAccountPassword(userId: string, password: string) {
+  if (!supabase) {
+    return { data: { user: null }, error: new Error('Supabase chưa được cấu hình') };
+  }
+  const { data, error } = await supabase.auth.getSession();
+  if (error) return { data: { user: null }, error };
+  if (!data.session || data.session.user.id !== userId) {
+    return { data: { user: null }, error: new Error('Phiên đăng nhập đã thay đổi. Vui lòng đăng nhập lại rồi thử thiết lập mật khẩu.') };
+  }
+  return supabase.auth.updateUser({ password });
+}
+
 export async function signOut() {
   if (!supabase) {
     return { error: null };

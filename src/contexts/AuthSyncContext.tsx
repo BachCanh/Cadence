@@ -17,6 +17,7 @@ import {
   cleanAuthParamsFromUrl,
   getCurrentSession,
   onAuthStateChange,
+  setAccountPassword,
   signInWithEmail,
   signInWithGoogle,
   signOut,
@@ -53,6 +54,7 @@ export interface AuthSyncContextValue {
   signInWithGoogle: typeof signInWithGoogle;
   signInWithEmail: typeof signInWithEmail;
   signUpWithEmail: typeof signUpWithEmail;
+  setAccountPassword: typeof setAccountPassword;
   signOut: () => Promise<void>;
 }
 
@@ -379,6 +381,7 @@ export function AuthSyncProvider({ children }: { children: ReactNode }) {
         signInWithGoogle,
         signInWithEmail,
         signUpWithEmail,
+        setAccountPassword,
         signOut: handleSignOut,
       }}
     >

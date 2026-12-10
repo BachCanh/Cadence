@@ -53,6 +53,7 @@ import {
   requestNotificationPermission,
 } from '@/utils/notifications';
 import { AlarmSoundSettings } from './AlarmSoundSettings';
+import { AccountPasswordForm } from './AccountPasswordForm';
 
 export interface SettingsViewProps {
   userId: string;
@@ -681,6 +682,7 @@ export function SettingsView({
               </div>
             </>
           ) : (
+            <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-semibold">
@@ -725,6 +727,8 @@ export function SettingsView({
                 </Button>
               </div>
             </div>
+            {user?.email && <AccountPasswordForm key={user.id} userId={user.id} email={user.email} />}
+            </>
           )}
         </div>
       </SettingsSection>
