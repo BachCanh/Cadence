@@ -9,8 +9,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { m, type PanInfo } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
+import { AnimatedCheckIcon, CADENCE_EASE, CADENCE_SPRING } from '@/components/ui/MotionPrimitives';
 import { db } from '@/db/dexie';
 import { restoreSoftDeletedRecord } from '@/db/repositories/outbox';
 import {
@@ -261,20 +263,47 @@ export function TaskDetailDrawer({
     });
   };
 
+  const isDesktop = typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches;
+
+  const handleSheetDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+    if (!isDesktop && (info.offset.y > 95 || info.velocity.y > 500)) {
+      flushDraftsAndClose();
+    }
+  };
+
   return (
     <>
-      <button
+      <m.button
         type="button"
         aria-label="Đóng chi tiết việc"
         onClick={flushDraftsAndClose}
-        className="fixed inset-0 z-[55] lg:z-40 bg-black/45 border-0"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.18 }}
+        className="fixed inset-0 z-[55] lg:z-40 bg-black/45 backdrop-blur-[2px] border-0"
       />
-      <aside
+      <m.aside
         role="dialog"
         aria-modal="true"
         aria-label="Chi tiết việc"
+        initial={isDesktop ? { x: '100%' } : { y: '100%' }}
+        animate={isDesktop ? { x: 0 } : { y: 0 }}
+        exit={
+          isDesktop
+            ? { x: '100%', transition: { duration: 0.19, ease: CADENCE_EASE.exit } }
+            : { y: '100%', transition: { duration: 0.19, ease: CADENCE_EASE.exit } }
+        }
+        transition={{ duration: 0.28, ease: CADENCE_EASE.outExpo }}
+        drag={isDesktop ? false : 'y'}
+        dragConstraints={{ top: 0 }}
+        dragElastic={{ top: 0.04, bottom: 0.35 }}
+        onDragEnd={handleSheetDragEnd}
         className="fixed z-[60] lg:z-50 right-0 bottom-0 lg:top-0 w-full lg:w-[400px] h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)))] lg:h-dvh bg-[var(--canvas)] border-t lg:border-t-0 lg:border-l border-[var(--border)] rounded-t-[22px] lg:rounded-none shadow-[0_-12px_32px_rgba(14,13,11,0.2)] dark:shadow-[0_-14px_36px_rgba(0,0,0,0.55)] flex flex-col"
       >
+        <div className="lg:hidden flex justify-center pt-2.5 pb-0.5 cursor-grab active:cursor-grabbing shrink-0" aria-hidden="true">
+          <span className="w-9 h-1 rounded-full bg-[var(--border)]" />
+        </div>
         <div className="min-h-12 px-4 flex items-center justify-between border-b border-[var(--border)] shrink-0">
           <span className="text-sm font-semibold">Chi tiết việc</span>
           <button
@@ -296,7 +325,7 @@ export function TaskDetailDrawer({
               type="button"
               onClick={() => setTab(t)}
               className={cn(
-                'relative h-full text-xs flex items-center gap-1.5',
+                'relative h-full text-xs flex items-center gap-1.5 transition-colors',
                 tab === t
                   ? 'text-[var(--text)] font-semibold'
                   : 'text-[var(--faint)] hover:text-[var(--text)]',
@@ -309,7 +338,11 @@ export function TaskDetailDrawer({
                 </span>
               )}
               {tab === t && (
-                <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--primary)]" />
+                <m.span
+                  layoutId="drawer-tab-underline"
+                  transition={CADENCE_SPRING.pill}
+                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--primary)]"
+                />
               )}
             </button>
           ))}
@@ -336,7 +369,7 @@ export function TaskDetailDrawer({
                         : 'border-[var(--faint)]',
                     )}
                   >
-                    {isCompleted && <Check size={13} strokeWidth={2.5} />}
+                    <AnimatedCheckIcon checked={isCompleted} size={13} />
                   </span>
                 </button>
                 <input
@@ -371,31 +404,54 @@ export function TaskDetailDrawer({
                 />
               </div>
 
-              {/* Priority */}
+              {/* Priority — 4-option tactile segmented control */}
               <div>
-                <label
-                  htmlFor="drawer-priority"
-                  className="block text-xs font-semibold text-[var(--muted-text)] mb-1.5"
-                >
+                <span className="block text-xs font-semibold text-[var(--muted-text)] mb-1.5">
                   Độ ưu tiên
-                </label>
-                <select
-                  id="drawer-priority"
-                  value={task.priority}
-                  onChange={(e) =>
-                    void updateTask(
-                      task.id,
-                      { priority: e.target.value as Priority },
-                      db,
-                    )
-                  }
-                  className="w-full min-h-11 lg:min-h-9 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] outline-none"
+                </span>
+                <div
+                  role="group"
+                  aria-label="Độ ưu tiên"
+                  className="grid grid-cols-4 gap-1 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface-2)]"
                 >
-                  <option value="none">Không có</option>
-                  <option value="low">Thấp</option>
-                  <option value="medium">Trung bình</option>
-                  <option value="high">Cao</option>
-                </select>
+                  {(
+                    [
+                      { value: 'none', label: 'Không', dot: 'bg-[var(--faint)]' },
+                      { value: 'low', label: 'Thấp', dot: 'bg-[var(--primary)]' },
+                      { value: 'medium', label: 'Vừa', dot: 'bg-[var(--amber)]' },
+                      { value: 'high', label: 'Cao', dot: 'bg-[var(--rose)]' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = task.priority === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() =>
+                          void updateTask(task.id, { priority: opt.value as Priority }, db)
+                        }
+                        className={cn(
+                          'relative min-h-10 lg:min-h-8 rounded-lg text-xs inline-flex items-center justify-center gap-1.5 transition-colors',
+                          active
+                            ? 'text-[var(--text)] font-semibold'
+                            : 'text-[var(--muted-text)] hover:text-[var(--text)]',
+                        )}
+                      >
+                        {active && (
+                          <m.span
+                            layoutId="drawer-priority-pill"
+                            aria-hidden="true"
+                            transition={CADENCE_SPRING.pill}
+                            className="absolute inset-0 rounded-lg bg-[var(--surface)] shadow-xs"
+                          />
+                        )}
+                        <span className={cn('relative z-10 w-2 h-2 rounded-full shrink-0', opt.dot)} />
+                        <span className="relative z-10">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Multi-Tags */}
@@ -761,7 +817,7 @@ export function TaskDetailDrawer({
             </div>
           )}
         </div>
-      </aside>
+      </m.aside>
     </>
   );
 }

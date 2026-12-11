@@ -16,8 +16,10 @@ import {
 } from '@dnd-kit/sortable';
 import { format, parseISO } from 'date-fns';
 import { vi } from 'date-fns/locale';
-import { Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { CheckCircle2, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
 import { useCallback, useMemo, useState, type RefObject } from 'react';
+import { CADENCE_SPRING } from '@/components/ui/MotionPrimitives';
 import { db } from '@/db/dexie';
 import { updateTask, updateTaskSortOrder } from '@/db/repositories/taskRepo';
 import { pauseTimer, startTimer } from '@/engines/timerEngine';
@@ -121,6 +123,8 @@ export function TodayView({
 
   const completedCount = dayTasks.filter((t) => t.status === 'completed').length;
   const totalCount = dayTasks.length;
+  const completionPct = totalCount > 0 ? completedCount / totalCount : 0;
+  const allDoneToday = totalCount > 0 && completedCount === totalCount;
 
   const totalTargetSec = dayTasks.reduce(
     (sum, t) => sum + (t.target_duration_sec ?? 0),
@@ -332,6 +336,33 @@ export function TodayView({
         </div>
       </div>
 
+      {/* Daily Rhythm Progress Strip */}
+      {totalCount > 0 && (
+        <div className="mb-4 lg:mb-5">
+          <div className="relative h-1.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">
+            <div
+              className={cn(
+                'h-full w-full origin-left rounded-full transition-[transform,background-color] duration-300',
+                allDoneToday ? 'bg-[var(--green)]' : 'bg-[var(--primary)]',
+              )}
+              style={{ transform: `scaleX(${Math.max(0.02, completionPct)})` }}
+            />
+            {allDoneToday && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent cadence-shimmer-once"
+              />
+            )}
+          </div>
+          {allDoneToday && (
+            <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--green)]">
+              <CheckCircle2 size={14} className="shrink-0" />
+              <span>Trọn nhịp hôm nay · {completedCount}/{totalCount} việc hoàn thành</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Carry-over Banner */}
       <CarryOverBanner
         userId={userId}
@@ -418,21 +449,32 @@ export function TodayView({
         </div>
 
         <div className="inline-flex p-0.5 rounded-xl bg-[var(--surface-2)] border border-[var(--border)]">
-          {(['All', 'Active', 'Done'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setStatusFilter(tab)}
-              className={cn(
-                'min-h-9 lg:min-h-7 px-3 lg:px-2.5 rounded-[10px] lg:rounded-md text-xs transition-colors',
-                statusFilter === tab
-                  ? 'bg-[var(--surface)] text-[var(--text)] font-semibold shadow-xs'
-                  : 'text-[var(--muted-text)] hover:text-[var(--text)]',
-              )}
-            >
-              {STATUS_LABELS[tab]}
-            </button>
-          ))}
+          {(['All', 'Active', 'Done'] as const).map((tab) => {
+            const active = statusFilter === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => setStatusFilter(tab)}
+                className={cn(
+                  'relative min-h-9 lg:min-h-7 px-3 lg:px-2.5 rounded-[10px] lg:rounded-md text-xs transition-colors',
+                  active
+                    ? 'text-[var(--text)] font-semibold'
+                    : 'text-[var(--muted-text)] hover:text-[var(--text)]',
+                )}
+              >
+                {active && (
+                  <m.span
+                    layoutId="today-status-pill"
+                    aria-hidden="true"
+                    transition={CADENCE_SPRING.pill}
+                    className="absolute inset-0 rounded-[10px] lg:rounded-md bg-[var(--surface)] shadow-xs"
+                  />
+                )}
+                <span className="relative z-10">{STATUS_LABELS[tab]}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -471,8 +513,28 @@ export function TodayView({
             })}
 
             {filteredTasks.length === 0 && (
-              <div className="py-14 text-center text-xs text-[var(--muted-text)]">
-                Chưa có việc nào phù hợp. Bấm <strong>+ Thêm việc</strong> để tạo mới.
+              <div className="py-12 px-4 text-center flex flex-col items-center">
+                <svg
+                  width="44"
+                  height="44"
+                  viewBox="0 0 44 44"
+                  fill="none"
+                  aria-hidden="true"
+                  className="mb-3 text-[var(--faint)]/70"
+                >
+                  <circle cx="22" cy="22" r="18" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2 4" />
+                  <circle cx="22" cy="22" r="2.2" fill="var(--primary)" />
+                  <path d="M22 22V13" stroke="var(--primary)" strokeWidth="1.75" strokeLinecap="round" />
+                  <path d="M22 22L28 25.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+                <p className="text-sm font-semibold text-[var(--text)]">
+                  {totalCount === 0 ? 'Bắt đầu nhịp làm việc hôm nay' : 'Không có việc nào khớp bộ lọc'}
+                </p>
+                <p className="text-xs text-[var(--muted-text)] mt-1 max-w-xs leading-relaxed">
+                  {totalCount === 0
+                    ? 'Nhập nhanh kèm thời lượng như "30p đọc tài liệu 20:00" để Cadence tự nhận diện.'
+                    : 'Thử bỏ lọc nhãn hoặc chuyển sang tab Tất cả để xem toàn bộ danh sách.'}
+                </p>
               </div>
             )}
           </div>
@@ -486,7 +548,7 @@ export function TodayView({
         id="mobile-quick-add"
         onClick={() => setQuickAddSheetOpen(true)}
         className={cn(
-          'lg:hidden fixed right-4 z-30 min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-semibold text-sm inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(14,13,11,0.22)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] active:scale-[0.97] transition-transform',
+          'lg:hidden fixed right-4 z-30 min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-semibold text-sm inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(14,13,11,0.22)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] active:scale-[0.96] transition-[transform,bottom] duration-200',
           'bottom-[var(--mobile-fab-bottom,calc(4.65rem+env(safe-area-inset-bottom)))]',
         )}
       >
@@ -495,19 +557,21 @@ export function TodayView({
       </button>
 
       {/* Mobile Quick Add Bottom Sheet */}
-      {quickAddSheetOpen && (
-        <SmartQuickAdd
-          userId={userId}
-          logicalDate={logicalDate}
-          tags={tags}
-          voiceLang={voiceLang}
-          isOnline={isOnline}
-          inputRef={quickAddInputRef}
-          variant="sheet"
-          onClose={() => setQuickAddSheetOpen(false)}
-          onTaskCreated={() => onNotify('Đã thêm việc vào Hôm nay')}
-        />
-      )}
+      <AnimatePresence>
+        {quickAddSheetOpen && (
+          <SmartQuickAdd
+            userId={userId}
+            logicalDate={logicalDate}
+            tags={tags}
+            voiceLang={voiceLang}
+            isOnline={isOnline}
+            inputRef={quickAddInputRef}
+            variant="sheet"
+            onClose={() => setQuickAddSheetOpen(false)}
+            onTaskCreated={() => onNotify('Đã thêm việc vào Hôm nay')}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

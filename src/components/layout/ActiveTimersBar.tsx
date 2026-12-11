@@ -9,6 +9,8 @@ import {
   Pause,
   SkipForward,
 } from 'lucide-react';
+import { AnimatePresence, m } from 'motion/react';
+import { CADENCE_EASE } from '@/components/ui/MotionPrimitives';
 import { formatClock, formatMinutesSeconds, cn } from '@/lib/utils';
 import type {
   PomoRuntimeState,
@@ -128,10 +130,6 @@ export function ActiveTimersBar({
     };
   }, [expanded, hasAnyItem, hideOnMobile]);
 
-  if (!hasAnyItem) {
-    return null;
-  }
-
   const primarySession = activeSessions[0];
   const primaryTask = primarySession ? tasksById.get(primarySession.task_id) : undefined;
   const primaryTotalElapsed = primarySession
@@ -149,16 +147,26 @@ export function ActiveTimersBar({
     : 0;
   const totalRunningCount = activeSessions.length + pomoBreakStates.length;
 
+  const stretchRatio = stretchIntervalSec > 0 ? Math.min(1, liveActiveStretchSec / stretchIntervalSec) : 0;
+  const stretchRingCirc = 2 * Math.PI * 5.5;
+
   return (
-    <div
-      ref={barRef}
-      data-testid="active-timers-bar"
-      className={cn(
-        'fixed z-30 bottom-[calc(4.35rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]',
-        hideOnMobile && 'hidden lg:block',
-      )}
-    >
-      <div className="relative flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_8px_24px_rgba(14,13,11,0.16)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
+    <AnimatePresence>
+      {hasAnyItem && (
+        <m.div
+          key="active-timers-dock"
+          ref={barRef}
+          data-testid="active-timers-bar"
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 12, transition: { duration: 0.16, ease: CADENCE_EASE.exit } }}
+          transition={{ duration: 0.24, ease: CADENCE_EASE.outExpo }}
+          className={cn(
+            'fixed z-30 bottom-[calc(4.35rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]',
+            hideOnMobile && 'hidden lg:block',
+          )}
+        >
+          <div className="relative flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/96 backdrop-blur-md shadow-[0_8px_24px_rgba(14,13,11,0.16)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
         {/* Mobile Collapsed Summary Bar */}
         <div className="lg:hidden flex flex-wrap items-center gap-1 flex-1 min-w-[min(100%,14rem)]">
           {primarySession ? (
@@ -327,27 +335,40 @@ export function ActiveTimersBar({
           })}
         </div>
 
-        {/* Stretch Break Mini Pill */}
+        {/* Stretch Break Mini Pill with integrated progress ring */}
         <button
           type="button"
           onClick={onOpenStretchEarly}
           className={cn(
-            'lg:ml-auto min-h-11 lg:min-h-8 px-2.5 rounded-xl border flex items-center gap-1.5 text-xs shrink-0 transition-colors',
+            'lg:ml-auto min-h-11 lg:min-h-8 px-2.5 rounded-xl border flex items-center gap-1.5 text-xs shrink-0 transition-colors active:scale-[0.97]',
             isStretchNearOrDue
               ? 'border-[var(--amber)] bg-[var(--amber)]/12 text-[var(--amber)]'
               : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--muted-text)] hover:text-[var(--text)]',
           )}
           title="Nhắc đứng dậy giãn cơ"
         >
-          <Activity
-            size={14}
-            className={isStretchNearOrDue ? 'text-[var(--amber)]' : 'text-[var(--green)]'}
-          />
+          <svg width="15" height="15" viewBox="0 0 16 16" className="-rotate-90 shrink-0" aria-hidden="true">
+            <circle cx="8" cy="8" r="5.5" fill="none" stroke="var(--border)" strokeWidth="2" />
+            <circle
+              cx="8"
+              cy="8"
+              r="5.5"
+              fill="none"
+              stroke={isStretchNearOrDue ? 'var(--amber)' : 'var(--green)'}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeDasharray={stretchRingCirc}
+              strokeDashoffset={stretchRingCirc * (1 - stretchRatio)}
+              className="transition-[stroke-dashoffset,stroke] duration-300"
+            />
+          </svg>
           <span className="tabnums font-medium">
             {stretchElapsedMin}/{stretchIntervalMin}p
           </span>
         </button>
       </div>
-    </div>
+        </m.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -8,7 +8,9 @@ import {
   Tag as TagIcon,
   X,
 } from 'lucide-react';
+import { AnimatePresence, m, type PanInfo } from 'motion/react';
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { CADENCE_EASE, VoiceWaveform } from '@/components/ui/MotionPrimitives';
 import { db } from '@/db/dexie';
 import { updateUserSettings } from '@/db/repositories/settingsRepo';
 import { createTask } from '@/db/repositories/taskRepo';
@@ -178,19 +180,24 @@ export function SmartQuickAdd({
       )}
     >
       {variant === 'sheet' && (
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-xs font-semibold text-[var(--muted-text)]">
-            Thêm việc mới
-          </span>
-          <button
-            type="button"
-            aria-label="Đóng khung thêm việc"
-            onClick={onClose}
-            className="min-h-11 min-w-11 -mr-2 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
-          >
-            <X size={18} />
-          </button>
-        </div>
+        <>
+          <div className="flex justify-center pt-0.5 pb-2 cursor-grab active:cursor-grabbing" aria-hidden="true">
+            <span className="w-9 h-1 rounded-full bg-[var(--border)]" />
+          </div>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-semibold text-[var(--muted-text)]">
+              Thêm việc mới
+            </span>
+            <button
+              type="button"
+              aria-label="Đóng khung thêm việc"
+              onClick={onClose}
+              className="min-h-11 min-w-11 -mr-2 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </>
       )}
 
       <div className="min-h-[52px] flex items-center gap-2">
@@ -272,14 +279,17 @@ export function SmartQuickAdd({
             errorMessage ? 'text-[var(--rose)]' : 'text-[var(--muted-text)]',
           )}
         >
-          <p>
-            {disabledReason ??
-              errorMessage ??
-              (isStarting
-                ? 'Đang kết nối micro… Chờ trình duyệt bật nhận giọng nói.'
-                : isListening
-                  ? 'Đang nghe. Hãy nói; chạm micro để dừng.'
-                  : 'Đã dừng nghe. Bạn có thể sửa nội dung rồi thêm việc.')}
+          <p className="flex items-center gap-2">
+            {isListening && <VoiceWaveform />}
+            <span>
+              {disabledReason ??
+                errorMessage ??
+                (isStarting
+                  ? 'Đang kết nối micro… Chờ trình duyệt bật nhận giọng nói.'
+                  : isListening
+                    ? 'Đang nghe. Hãy nói; chạm micro để dừng.'
+                    : 'Đã dừng nghe. Bạn có thể sửa nội dung rồi thêm việc.')}
+            </span>
           </p>
           {(errorCode === 'service-aborted' || errorCode === 'aborted' || errorCode === 'start-failed') && (
             <button
@@ -293,100 +303,124 @@ export function SmartQuickAdd({
         </div>
       )}
 
-      {hasVisibleChips && (
-        <div className="border-t border-[var(--border)] py-2 flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] font-semibold text-[var(--muted-text)] mr-1">
-            Đã nhận diện:
-          </span>
-
-          {effectiveDuration !== null && (
-            <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary)] text-xs font-medium">
-              <Clock3 size={12} />
-              <span className="tabnums">{formatDurationShort(effectiveDuration)}</span>
-              <button
-                type="button"
-                aria-label="Bỏ thời lượng"
-                onClick={() =>
-                  setInput((prev) => removePreviewToken(prev, 'duration'))
-                }
-                className="min-h-7 min-w-7 rounded-full grid place-items-center hover:bg-[var(--primary)]/15"
-              >
-                <X size={12} />
-              </button>
+      <AnimatePresence initial={false}>
+        {hasVisibleChips && (
+          <m.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: CADENCE_EASE.outExpo }}
+            className="border-t border-[var(--border)] py-2 flex flex-wrap items-center gap-1.5"
+          >
+            <span className="text-[11px] font-semibold text-[var(--muted-text)] mr-1">
+              Đã nhận diện:
             </span>
-          )}
 
-          {effectiveTime !== null && (
-            <span
-              className={cn(
-                'inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full text-xs font-medium',
-                effectiveIsDeadline
-                  ? 'bg-[var(--amber)]/15 text-[var(--amber)]'
-                  : 'bg-[var(--primary)]/12 text-[var(--primary)]',
-              )}
-            >
-              <AlarmClock size={12} />
-              <span className="tabnums">
-                {effectiveIsDeadline ? 'Hạn ' : ''}
-                {effectiveTime}
-              </span>
-              <button
-                type="button"
-                aria-label="Bỏ giờ hẹn"
-                onClick={() =>
-                  setInput((prev) => removePreviewToken(prev, 'time'))
-                }
-                className="min-h-7 min-w-7 rounded-full grid place-items-center hover:opacity-75"
+            {effectiveDuration !== null && (
+              <m.span
+                initial={{ opacity: 0, scale: 0.88 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.16, ease: CADENCE_EASE.outExpo }}
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--primary)]/12 text-[var(--primary)] text-xs font-medium"
               >
-                <X size={12} />
-              </button>
-            </span>
-          )}
+                <Clock3 size={12} />
+                <span className="tabnums">{formatDurationShort(effectiveDuration)}</span>
+                <button
+                  type="button"
+                  aria-label="Bỏ thời lượng"
+                  onClick={() =>
+                    setInput((prev) => removePreviewToken(prev, 'duration'))
+                  }
+                  className="min-h-7 min-w-7 rounded-full grid place-items-center hover:bg-[var(--primary)]/15"
+                >
+                  <X size={12} />
+                </button>
+              </m.span>
+            )}
 
-          {effectivePriority !== 'none' && (
-            <span className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--rose)]/12 text-[var(--rose)] text-xs font-medium">
-              <Flag size={12} />
-              <span>
-                {effectivePriority === 'high'
-                  ? 'Cao'
-                  : effectivePriority === 'medium'
-                    ? 'Trung bình'
-                    : 'Thấp'}
-              </span>
-              <button
-                type="button"
-                aria-label="Bỏ độ ưu tiên"
-                onClick={() =>
-                  setInput((prev) => removePreviewToken(prev, 'priority'))
-                }
-                className="min-h-7 min-w-7 rounded-full grid place-items-center hover:opacity-75"
+            {effectiveTime !== null && (
+              <m.span
+                initial={{ opacity: 0, scale: 0.88 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.16, ease: CADENCE_EASE.outExpo }}
+                className={cn(
+                  'inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full text-xs font-medium',
+                  effectiveIsDeadline
+                    ? 'bg-[var(--amber)]/15 text-[var(--amber)]'
+                    : 'bg-[var(--primary)]/12 text-[var(--primary)]',
+                )}
               >
-                <X size={12} />
-              </button>
-            </span>
-          )}
+                <AlarmClock size={12} />
+                <span className="tabnums">
+                  {effectiveIsDeadline ? 'Hạn ' : ''}
+                  {effectiveTime}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Bỏ giờ hẹn"
+                  onClick={() =>
+                    setInput((prev) => removePreviewToken(prev, 'time'))
+                  }
+                  className="min-h-7 min-w-7 rounded-full grid place-items-center hover:opacity-75"
+                >
+                  <X size={12} />
+                </button>
+              </m.span>
+            )}
 
-          {parsed.matched_tag_names.map((name) => (
-            <span
-              key={name}
-              className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] text-xs"
-            >
-              <TagIcon size={12} />
-              <span>#{name}</span>
-              <button
-                type="button"
-                aria-label={`Bỏ nhãn ${name}`}
-                onClick={() =>
-                  setInput((prev) => removePreviewToken(prev, 'tag', name))
-                }
-                className="min-h-7 min-w-7 rounded-full grid place-items-center hover:text-[var(--rose)]"
+            {effectivePriority !== 'none' && (
+              <m.span
+                initial={{ opacity: 0, scale: 0.88 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.16, ease: CADENCE_EASE.outExpo }}
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--rose)]/12 text-[var(--rose)] text-xs font-medium"
               >
-                <X size={12} />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
+                <Flag size={12} />
+                <span>
+                  {effectivePriority === 'high'
+                    ? 'Cao'
+                    : effectivePriority === 'medium'
+                      ? 'Trung bình'
+                      : 'Thấp'}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Bỏ độ ưu tiên"
+                  onClick={() =>
+                    setInput((prev) => removePreviewToken(prev, 'priority'))
+                  }
+                  className="min-h-7 min-w-7 rounded-full grid place-items-center hover:opacity-75"
+                >
+                  <X size={12} />
+                </button>
+              </m.span>
+            )}
+
+            {parsed.matched_tag_names.map((name) => (
+              <m.span
+                key={name}
+                initial={{ opacity: 0, scale: 0.88 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.16, ease: CADENCE_EASE.outExpo }}
+                className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-[var(--surface-2)] border border-[var(--border)] text-[var(--text)] text-xs"
+              >
+                <TagIcon size={12} />
+                <span>#{name}</span>
+                <button
+                  type="button"
+                  aria-label={`Bỏ nhãn ${name}`}
+                  onClick={() =>
+                    setInput((prev) => removePreviewToken(prev, 'tag', name))
+                  }
+                  className="min-h-7 min-w-7 rounded-full grid place-items-center hover:text-[var(--rose)]"
+                >
+                  <X size={12} />
+                </button>
+              </m.span>
+            ))}
+          </m.div>
+        )}
+      </AnimatePresence>
 
       {/* Duration presets + Syntax hints when empty */}
       <div className="border-t border-[var(--border)] py-2 flex flex-wrap items-center gap-1.5">
@@ -424,6 +458,11 @@ export function SmartQuickAdd({
   );
 
   if (variant === 'sheet') {
+    const handleSheetDragEnd = (_: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+      if (info.offset.y > 85 || info.velocity.y > 480) {
+        onClose?.();
+      }
+    };
     return (
       <div
         role="dialog"
@@ -431,13 +470,29 @@ export function SmartQuickAdd({
         aria-label="Thêm việc mới"
         className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end"
       >
-        <button
+        <m.button
           type="button"
           aria-label="Đóng"
           onClick={onClose}
-          className="flex-1 bg-black/45 border-0"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="flex-1 bg-black/45 backdrop-blur-[2px] border-0"
         />
-        {card}
+        <m.div
+          initial={{ y: '100%' }}
+          animate={{ y: 0 }}
+          exit={{ y: '100%', transition: { duration: 0.19, ease: CADENCE_EASE.exit } }}
+          transition={{ duration: 0.28, ease: CADENCE_EASE.outExpo }}
+          drag="y"
+          dragConstraints={{ top: 0 }}
+          dragElastic={{ top: 0.04, bottom: 0.35 }}
+          onDragEnd={handleSheetDragEnd}
+          className="w-full touch-pan-x"
+        >
+          {card}
+        </m.div>
       </div>
     );
   }

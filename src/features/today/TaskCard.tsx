@@ -1,9 +1,8 @@
-import { memo } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
   AlarmClock,
-  Check,
   CheckCheck,
   Clock3,
   Coffee,
@@ -14,6 +13,8 @@ import {
   Repeat,
   Timer,
 } from 'lucide-react';
+import { m } from 'motion/react';
+import { AnimatedCheckIcon } from '@/components/ui/MotionPrimitives';
 import { cn, formatClock } from '@/lib/utils';
 import type { Tag, Task, TimerMode } from '@/types/models';
 import { formatPreviousLogged } from '@/utils/format';
@@ -67,6 +68,19 @@ function TaskCardContent({
   };
 
   const isCompleted = task.status === 'completed';
+  const prevCompletedRef = useRef(isCompleted);
+  const [justCompleted, setJustCompleted] = useState(false);
+
+  useEffect(() => {
+    if (!prevCompletedRef.current && isCompleted) {
+      setJustCompleted(true);
+      const t = window.setTimeout(() => setJustCompleted(false), 360);
+      prevCompletedRef.current = isCompleted;
+      return () => window.clearTimeout(t);
+    }
+    prevCompletedRef.current = isCompleted;
+  }, [isCompleted]);
+
   const targetSec = task.target_duration_sec;
   const isOvertime =
     targetSec !== null && (task.is_overtime || elapsedSec > targetSec);
@@ -91,10 +105,15 @@ function TaskCardContent({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group relative flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-3 px-2 lg:px-3 py-3 border-b border-[var(--border)] transition-colors hover:bg-[var(--surface)]/70',
-        isCompleted && 'opacity-75',
-        isSelected && 'bg-[var(--surface)] ring-1 ring-inset ring-[var(--primary)]/60',
-        isDragging && 'z-20 bg-[var(--surface)] shadow-lg opacity-95 rounded-xl',
+        'group relative flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-3 px-2 lg:px-3 py-3 border-b border-[var(--border)] transition-[background-color,border-color,opacity,box-shadow] duration-150 hover:bg-[var(--surface)]/75',
+        isRunning &&
+          'bg-[var(--primary)]/[0.045] dark:bg-[var(--primary)]/[0.07] hover:bg-[var(--primary)]/[0.07]',
+        isCompleted && 'opacity-72',
+        isSelected &&
+          !isDragging &&
+          'rounded-xl bg-[var(--surface)] border border-[var(--primary)]/45 shadow-[0_2px_10px_rgba(14,13,11,0.06)]',
+        isDragging &&
+          'z-20 bg-[var(--surface)] shadow-[0_10px_28px_rgba(14,13,11,0.18)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)] opacity-95 rounded-xl scale-[1.015]',
       )}
     >
       {/* Top/Left Group: Slim Drag Handle + 44px Checkbox + Title & Metadata */}
@@ -111,26 +130,33 @@ function TaskCardContent({
         </button>
 
         {/* Priority-colored circular checkbox with 44px hit-area */}
-        <button
+        <m.button
           type="button"
+          whileTap={{ scale: 0.88 }}
           aria-label={isCompleted ? 'Đánh dấu chưa xong' : 'Hoàn thành việc'}
           onClick={(e) => {
             e.stopPropagation();
             onToggleComplete(task);
           }}
-          className="min-h-[44px] min-w-[44px] lg:min-h-7 lg:min-w-7 -ml-1 lg:ml-0 grid place-items-center shrink-0"
+          className="relative min-h-[44px] min-w-[44px] lg:min-h-7 lg:min-w-7 -ml-1 lg:ml-0 grid place-items-center shrink-0"
         >
+          {justCompleted && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute w-[22px] h-[22px] lg:w-[18px] lg:h-[18px] rounded-full border-2 border-[var(--green)] cadence-check-halo"
+            />
+          )}
           <span
             className={cn(
-              'w-[22px] h-[22px] lg:w-[18px] lg:h-[18px] rounded-full grid place-items-center transition-colors',
+              'w-[22px] h-[22px] lg:w-[18px] lg:h-[18px] rounded-full grid place-items-center transition-colors duration-150',
               isCompleted
                 ? 'bg-[var(--green)] border border-[var(--green)] text-[var(--green-ink)]'
                 : PRIORITY_BORDER[task.priority],
             )}
           >
-            {isCompleted && <Check size={13} strokeWidth={2.5} />}
+            <AnimatedCheckIcon checked={isCompleted} size={13} />
           </span>
-        </button>
+        </m.button>
 
         {/* Main clickable title + metadata */}
         <button
@@ -220,7 +246,7 @@ function TaskCardContent({
         <div className="flex flex-row lg:flex-col items-baseline lg:items-end gap-1.5 lg:gap-0 min-w-[74px] lg:min-w-[84px] shrink-0">
           <span
             className={cn(
-              'text-xs font-semibold tabnums',
+              'inline-flex items-center gap-1.5 text-xs font-semibold tabnums',
               isRunning
                 ? 'text-[var(--primary)]'
                 : isCompleted
@@ -228,6 +254,12 @@ function TaskCardContent({
                   : 'text-[var(--text)]',
             )}
           >
+            {isRunning && (
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rounded-full bg-[var(--primary)] cadence-beat shrink-0"
+              />
+            )}
             {formatClock(elapsedSec)}
           </span>
           <span className="text-[11px] text-[var(--faint)] tabnums">
