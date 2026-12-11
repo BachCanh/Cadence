@@ -222,8 +222,9 @@ export function FocusModeOverlay({
       transition={{ duration: 0.28, ease: CADENCE_EASE.outExpo }}
       className="fixed inset-0 z-[65] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[var(--canvas)] flex flex-col overflow-y-auto"
     >
+      <div className="cadence-glass-ambient" aria-hidden="true" />
       {/* Header */}
-      <header className="min-h-14 px-4 flex items-center justify-between border-b border-[var(--border)] shrink-0">
+      <header className="relative z-10 min-h-14 px-4 flex items-center justify-between border-b border-[var(--border)] cadence-glass-chrome shrink-0">
         <div className="flex items-center gap-2 font-bold text-sm">
           <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center">
             <Activity size={15} />
@@ -263,7 +264,7 @@ export function FocusModeOverlay({
       </header>
 
       {/* Center Stage */}
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-6 max-w-lg mx-auto w-full text-center">
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 py-6 max-w-lg mx-auto w-full text-center">
         {taskTags.length > 0 && (
           <div className="flex flex-wrap justify-center gap-1.5 mb-3">
             {taskTags.map((tag) => (

@@ -488,7 +488,7 @@ export function TodayView({
           items={sortableTaskIds}
           strategy={verticalListSortingStrategy}
         >
-          <div className="border-t border-[var(--border)]">
+          <div className="cadence-task-list border-t border-[var(--border)]">
             {filteredTasks.map((task) => {
               const active = activeSessionByTaskId.get(task.id);
               const mode: TimerMode =

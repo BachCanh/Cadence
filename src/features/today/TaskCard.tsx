@@ -105,7 +105,7 @@ function TaskCardContent({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'group relative flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-3 px-2 lg:px-3 py-3 border-b border-[var(--border)] transition-[background-color,border-color,opacity,box-shadow] duration-150 hover:bg-[var(--surface)]/75',
+        'cadence-task-card group relative flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-3 px-2 lg:px-3 py-3 border-b border-[var(--border)] transition-[background-color,border-color,opacity,box-shadow] duration-150 hover:bg-[var(--surface)]/75',
         isRunning &&
           'bg-[var(--primary)]/[0.045] dark:bg-[var(--primary)]/[0.07] hover:bg-[var(--primary)]/[0.07]',
         isCompleted && 'opacity-72',
