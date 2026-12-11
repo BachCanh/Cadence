@@ -2,7 +2,9 @@ import { addDays, addMonths, addWeeks, format, parseISO } from 'date-fns';
 import { vi } from 'date-fns/locale';
 import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { m } from 'motion/react';
 import { memo, useMemo, useState } from 'react';
+import { CADENCE_SPRING } from '@/components/ui/MotionPrimitives';
 import {
   Bar,
   BarChart,
@@ -172,21 +174,32 @@ function AnalyticsViewContent({
             >
               <ChevronLeft size={16} />
             </button>
-            {(['day', 'week', 'month'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPeriod(p)}
-                className={cn(
-                  'min-h-10 lg:min-h-7 px-3 lg:px-2.5 rounded-lg text-xs',
-                  period === p
-                    ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
-                    : 'text-[var(--muted-text)]',
-                )}
-              >
-                {PERIOD_LABELS[p]}
-              </button>
-            ))}
+            {(['day', 'week', 'month'] as const).map((p) => {
+              const active = period === p;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setPeriod(p)}
+                  className={cn(
+                    'relative min-h-10 lg:min-h-7 px-3 lg:px-2.5 rounded-lg text-xs transition-colors',
+                    active
+                      ? 'text-[var(--text)] font-semibold'
+                      : 'text-[var(--muted-text)] hover:text-[var(--text)]',
+                  )}
+                >
+                  {active && (
+                    <m.span
+                      layoutId="analytics-period-pill"
+                      aria-hidden="true"
+                      transition={CADENCE_SPRING.pill}
+                      className="absolute inset-0 rounded-lg bg-[var(--surface-2)]"
+                    />
+                  )}
+                  <span className="relative z-10">{PERIOD_LABELS[p]}</span>
+                </button>
+              );
+            })}
             <button
               type="button"
               aria-label="Kỳ sau"
@@ -284,8 +297,10 @@ function AnalyticsViewContent({
                   contentStyle={{
                     background: 'var(--surface)',
                     border: '1px solid var(--border)',
-                    borderRadius: 10,
+                    borderRadius: 12,
                     fontSize: 11,
+                    color: 'var(--text)',
+                    boxShadow: '0 8px 24px rgba(14, 13, 11, 0.14)',
                   }}
                 />
                 <Bar

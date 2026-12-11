@@ -17,7 +17,9 @@ import {
   Circle,
   Clock3,
 } from 'lucide-react';
+import { m } from 'motion/react';
 import { useMemo, useRef, useState } from 'react';
+import { CADENCE_EASE, CADENCE_SPRING } from '@/components/ui/MotionPrimitives';
 import { cn, formatDurationShort } from '@/lib/utils';
 import type { Tag, Task, TimeSession, UserSettings } from '@/types/models';
 
@@ -52,6 +54,7 @@ export function HistoryView({
   const [monthCursor, setMonthCursor] = useState<Date>(() =>
     startOfMonth(parseISO(logicalDate)),
   );
+  const [monthDirection, setMonthDirection] = useState<-1 | 1>(1);
   const [selectedDate, setSelectedDate] = useState<string>(logicalDate);
   const detailPanelRef = useRef<HTMLElement>(null);
 
@@ -201,42 +204,52 @@ export function HistoryView({
 
       {/* Mode Switcher */}
       <div className="inline-flex p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] mb-5">
-        <button
-          type="button"
-          onClick={() => setMode('calendar')}
-          className={cn(
-            'min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
-            mode === 'calendar'
-              ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
-              : 'text-[var(--muted-text)]',
-          )}
-        >
-          Lịch
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('grouped')}
-          className={cn(
-            'min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
-            mode === 'grouped'
-              ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
-              : 'text-[var(--muted-text)]',
-          )}
-        >
-          Danh sách gộp
-        </button>
+        {(
+          [
+            { id: 'calendar', label: 'Lịch' },
+            { id: 'grouped', label: 'Danh sách gộp' },
+          ] as const
+        ).map((item) => {
+          const active = mode === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setMode(item.id)}
+              className={cn(
+                'relative min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
+                active
+                  ? 'text-[var(--text)] font-semibold'
+                  : 'text-[var(--muted-text)] hover:text-[var(--text)]',
+              )}
+            >
+              {active && (
+                <m.span
+                  layoutId="history-mode-pill"
+                  aria-hidden="true"
+                  transition={CADENCE_SPRING.pill}
+                  className="absolute inset-0 rounded-lg bg-[var(--surface-2)]"
+                />
+              )}
+              <span className="relative z-10">{item.label}</span>
+            </button>
+          );
+        })}
       </div>
 
       {mode === 'calendar' ? (
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.15fr] gap-4">
           {/* Calendar Panel */}
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4">
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 sm:p-4 overflow-hidden">
             <div className="flex items-center justify-between mb-3">
               <button
                 type="button"
                 aria-label="Tháng trước"
-                onClick={() => setMonthCursor((d) => subMonths(d, 1))}
-                className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--muted-text)] hover:bg-[var(--surface-2)]"
+                onClick={() => {
+                  setMonthDirection(-1);
+                  setMonthCursor((d) => subMonths(d, 1));
+                }}
+                className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--muted-text)] hover:bg-[var(--surface-2)] active:scale-[0.95] transition-transform"
               >
                 <ChevronLeft size={18} />
               </button>
@@ -246,14 +259,23 @@ export function HistoryView({
               <button
                 type="button"
                 aria-label="Tháng sau"
-                onClick={() => setMonthCursor((d) => addMonths(d, 1))}
-                className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--muted-text)] hover:bg-[var(--surface-2)]"
+                onClick={() => {
+                  setMonthDirection(1);
+                  setMonthCursor((d) => addMonths(d, 1));
+                }}
+                className="min-h-11 min-w-11 lg:min-h-8 lg:min-w-8 rounded-xl grid place-items-center text-[var(--muted-text)] hover:bg-[var(--surface-2)] active:scale-[0.95] transition-transform"
               >
                 <ChevronRight size={18} />
               </button>
             </div>
 
-            <div className="grid grid-cols-7 gap-1 text-center">
+            <m.div
+              key={format(monthCursor, 'yyyy-MM')}
+              initial={{ opacity: 0, x: monthDirection * 14 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.18, ease: CADENCE_EASE.outExpo }}
+              className="grid grid-cols-7 gap-1 text-center"
+            >
               {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((w) => (
                 <div
                   key={w}
@@ -313,7 +335,7 @@ export function HistoryView({
                   </button>
                 );
               })}
-            </div>
+            </m.div>
 
             <div className="mt-4 pt-3 border-t border-[var(--border)] flex flex-wrap gap-4 text-[11px] text-[var(--muted-text)]">
               <span className="inline-flex items-center gap-1.5">

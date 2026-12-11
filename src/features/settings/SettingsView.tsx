@@ -118,7 +118,7 @@ function ToggleSwitch({
       >
         <span
           className={cn(
-            'block w-4 h-4 rounded-full bg-white transition-transform shadow-xs',
+            'block w-4 h-4 rounded-full bg-white transition-transform duration-200 ease-[var(--ease-snap)] shadow-xs',
             checked && 'translate-x-4',
           )}
         />
@@ -247,14 +247,16 @@ function SettingsSection({
         </div>
       </div>
 
-      {/* Content (collapsible on mobile, always visible on lg) */}
+      {/* Content (smooth CSS grid accordion on mobile, always visible on lg) */}
       <div
-        className={cn(
-          'px-4 pb-4 pt-2 border-t border-[var(--border)] lg:border-0 lg:p-0',
-          isOpen ? 'block' : 'hidden lg:block',
-        )}
+        data-open={isOpen ? 'true' : 'false'}
+        className="cadence-accordion-grid lg:block"
       >
-        {children}
+        <div className="cadence-accordion-inner">
+          <div className="px-4 pb-4 pt-2 border-t border-[var(--border)] lg:border-0 lg:p-0">
+            {children}
+          </div>
+        </div>
       </div>
     </section>
   );

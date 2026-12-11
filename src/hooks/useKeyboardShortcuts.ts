@@ -6,6 +6,7 @@ export interface UseKeyboardShortcutsOptions {
   onMoveSelection: (direction: 'up' | 'down') => void;
   onToggleSelectedTimer: () => void;
   onOpenSelectedFocus: () => void;
+  onToggleShortcutsHelp?: () => void;
   onEscape: () => void;
 }
 
@@ -51,6 +52,9 @@ export function useKeyboardShortcuts(options: UseKeyboardShortcutsOptions): void
       } else if (e.key === 'f' || e.key === 'F') {
         e.preventDefault();
         options.onOpenSelectedFocus();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        options.onToggleShortcutsHelp?.();
       }
     };
 

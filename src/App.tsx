@@ -1,4 +1,5 @@
 import { useLiveQuery } from '@/hooks/useForegroundLiveQuery';
+import { AnimatePresence, m } from 'motion/react';
 import {
   Suspense,
   lazy,
@@ -9,7 +10,9 @@ import {
 } from 'react';
 import { ActiveTimersBar } from '@/components/layout/ActiveTimersBar';
 import { AppShell, type NavTab } from '@/components/layout/AppShell';
+import { ShortcutHudModal } from '@/components/layout/ShortcutHudModal';
 import { ToastStack } from '@/components/layout/ToastStack';
+import { CADENCE_EASE } from '@/components/ui/MotionPrimitives';
 import { db } from '@/db/dexie';
 import { listTags } from '@/db/repositories/tagRepo';
 import { listTasksByDate } from '@/db/repositories/taskRepo';
@@ -58,6 +61,7 @@ export function App() {
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
   const [keyboardTaskId, setKeyboardTaskId] = useState<string | null>(null);
   const [forceStretchOpen, setForceStretchOpen] = useState(false);
+  const [shortcutHudOpen, setShortcutHudOpen] = useState(false);
 
   const quickAddInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -229,12 +233,18 @@ export function App() {
   }, [keyboardTaskId, todaySelectableTasks]);
 
   const handleEscape = useCallback(() => {
-    if (forceStretchOpen) {
+    if (shortcutHudOpen) {
+      setShortcutHudOpen(false);
+    } else if (forceStretchOpen) {
       setForceStretchOpen(false);
     } else if (focusTaskId) {
       setFocusTaskId(null);
     }
-  }, [forceStretchOpen, focusTaskId]);
+  }, [shortcutHudOpen, forceStretchOpen, focusTaskId]);
+
+  const handleToggleShortcutsHelp = useCallback(() => {
+    setShortcutHudOpen((open) => !open);
+  }, []);
 
   useKeyboardShortcuts({
     onFocusQuickAdd: handleFocusQuickAdd,
@@ -242,6 +252,7 @@ export function App() {
     onMoveSelection: handleMoveSelection,
     onToggleSelectedTimer: handleToggleSelectedTimer,
     onOpenSelectedFocus: handleOpenSelectedFocus,
+    onToggleShortcutsHelp: handleToggleShortcutsHelp,
     onEscape: handleEscape,
   });
 
@@ -290,6 +301,12 @@ export function App() {
         onSelectTagFilter={setSelectedTagFilter}
         onOpenRecurringSettings={handleOpenRecurringSettings}
       >
+        <m.div
+          key={activeTab}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16, ease: CADENCE_EASE.outExpo }}
+        >
         {activeTab === 'Today' ? (
           <TodayView
             userId={userId}
@@ -346,6 +363,7 @@ export function App() {
             )}
           </Suspense>
         )}
+        </m.div>
       </AppShell>
 
       <ActiveTimersBar
@@ -365,30 +383,35 @@ export function App() {
         onOpenStretchEarly={() => setForceStretchOpen(true)}
       />
 
-      {selectedTaskId && !focusTaskId && (
-        <TaskDetailDrawer
-          key={`${userId}:${selectedTaskId}`}
-          taskId={selectedTaskId}
-          userId={userId}
-          tags={tags}
-          onClose={() => setSelectedTaskId(null)}
-          onNotify={(msg, action) => pushToast({ message: msg, tone: 'info', action })}
-        />
-      )}
+      <AnimatePresence>
+        {selectedTaskId && !focusTaskId && (
+          <TaskDetailDrawer
+            key={`${userId}:${selectedTaskId}`}
+            taskId={selectedTaskId}
+            userId={userId}
+            tags={tags}
+            onClose={() => setSelectedTaskId(null)}
+            onNotify={(msg, action) => pushToast({ message: msg, tone: 'info', action })}
+          />
+        )}
+      </AnimatePresence>
 
-      {focusTaskId && (
-        <FocusModeOverlay
-          audio={audio}
-          focusWorking={focusWorking}
-          taskId={focusTaskId}
-          userId={userId}
-          nowMs={nowMs}
-          tags={tags}
-          onClose={() => setFocusTaskId(null)}
-          onCompletePomodoroBreak={finishPomodoroBreak}
-          onSkipPomodoroBreak={skipPomoBreak}
-        />
-      )}
+      <AnimatePresence>
+        {focusTaskId && (
+          <FocusModeOverlay
+            key={`focus:${focusTaskId}`}
+            audio={audio}
+            focusWorking={focusWorking}
+            taskId={focusTaskId}
+            userId={userId}
+            nowMs={nowMs}
+            tags={tags}
+            onClose={() => setFocusTaskId(null)}
+            onCompletePomodoroBreak={finishPomodoroBreak}
+            onSkipPomodoroBreak={skipPomoBreak}
+          />
+        )}
+      </AnimatePresence>
 
       <StretchBreakModal
         userId={userId}
@@ -400,6 +423,10 @@ export function App() {
       />
 
       <ToastStack toasts={toasts} onDismiss={dismissToast} />
+      <ShortcutHudModal
+        open={shortcutHudOpen}
+        onClose={() => setShortcutHudOpen(false)}
+      />
       <AlarmNotice audio={audio} userId={userId} onCompletePomodoroBreak={finishPomodoroBreak} />
     </>
   );
