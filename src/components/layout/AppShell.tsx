@@ -13,7 +13,9 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
+import { m } from 'motion/react';
 import { useState, type ReactNode } from 'react';
+import { CADENCE_SPRING } from '@/components/ui/MotionPrimitives';
 import type { SyncStatus } from '@/contexts/AuthSyncContext';
 import { cn } from '@/lib/utils';
 import type { Tag, Task, ThemeMode } from '@/types/models';
@@ -73,6 +75,9 @@ export function AppShell({
   const activeDayTasks = todayTasks.filter((t) => t.status !== 'carried_over');
   const doneCount = activeDayTasks.filter((t) => t.status === 'completed').length;
   const totalCount = activeDayTasks.length;
+  const completionRatio = totalCount > 0 ? doneCount / totalCount : 0;
+  const allDoneToday = totalCount > 0 && doneCount === totalCount;
+  const miniRingCirc = 2 * Math.PI * 8;
 
   const formattedDate = format(parseISO(logicalDate), 'EEE, d MMM', {
     locale: vi,
@@ -176,20 +181,31 @@ export function AppShell({
                 onClick={() => onSelectTab(id)}
                 title={collapsed ? label : undefined}
                 className={cn(
-                  'h-9 w-full flex items-center gap-2.5 px-2.5 rounded-lg text-[13px] transition-colors',
+                  'relative h-9 w-full flex items-center gap-2.5 px-2.5 rounded-lg text-[13px] transition-colors',
                   collapsed && 'justify-center px-0',
                   isSelected
-                    ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
+                    ? 'text-[var(--text)] font-semibold'
                     : 'text-[var(--muted-text)] hover:bg-[var(--surface)] hover:text-[var(--text)]',
                 )}
               >
+                {isSelected && (
+                  <m.span
+                    layoutId="desktop-nav-pill"
+                    aria-hidden="true"
+                    transition={CADENCE_SPRING.pill}
+                    className="absolute inset-0 rounded-lg bg-[var(--surface-2)] border border-[var(--border)]/60"
+                  />
+                )}
                 <Icon
                   size={17}
-                  className={isSelected ? 'text-[var(--primary)] shrink-0' : 'shrink-0'}
+                  className={cn(
+                    'relative z-10 shrink-0 transition-colors',
+                    isSelected ? 'text-[var(--primary)]' : '',
+                  )}
                 />
-                {!collapsed && <span className="truncate">{label}</span>}
+                {!collapsed && <span className="relative z-10 truncate">{label}</span>}
                 {!collapsed && id === 'Today' && (
-                  <span className="ml-auto text-[11px] text-[var(--faint)] tabnums">
+                  <span className="relative z-10 ml-auto text-[11px] text-[var(--faint)] tabnums">
                     {activeDayTasks.filter((t) => t.status !== 'completed').length}
                   </span>
                 )}
@@ -322,23 +338,55 @@ export function AppShell({
       {/* Main Content Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Mobile Header (< 1024px) */}
-        <header className="lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/95">
+        <header className="lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/92 backdrop-blur-md">
           <div className="min-h-[52px] px-4 flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center shrink-0">
               <Activity size={15} />
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold truncate capitalize">
-                Cadence · {formattedDate}
-              </div>
-              <div className="text-[11px] text-[var(--muted-text)] tabnums">
-                {doneCount}/{totalCount} hoàn thành
-              </div>
+            <div className="min-w-0 flex-1 flex items-center gap-2">
+              <span className="text-[14px] font-bold tracking-tight truncate">
+                Cadence
+              </span>
+              {activeTab !== 'Today' && (
+                <span className="text-[11px] text-[var(--faint)] capitalize truncate">
+                  · {formattedDate}
+                </span>
+              )}
+              {totalCount > 0 && (
+                <span
+                  aria-label={`Hoàn thành ${doneCount} trên ${totalCount} việc`}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold tabnums shrink-0 transition-colors',
+                    allDoneToday
+                      ? 'border-[var(--green)]/35 bg-[var(--green)]/10 text-[var(--green)]'
+                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)]',
+                  )}
+                >
+                  <svg width="14" height="14" viewBox="0 0 20 20" className="-rotate-90 shrink-0" aria-hidden="true">
+                    <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
+                    <circle
+                      cx="10"
+                      cy="10"
+                      r="8"
+                      fill="none"
+                      stroke={allDoneToday ? 'var(--green)' : 'var(--primary)'}
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeDasharray={miniRingCirc}
+                      strokeDashoffset={miniRingCirc * (1 - completionRatio)}
+                      className="transition-[stroke-dashoffset,stroke] duration-300"
+                    />
+                  </svg>
+                  <span>
+                    {doneCount}/{totalCount}
+                  </span>
+                </span>
+              )}
             </div>
 
             {/* Online/Offline Sync Chip */}
             <div
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11px] font-medium text-[var(--muted-text)]"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11px] font-medium text-[var(--muted-text)] shrink-0"
               title={syncTooltip}
             >
               <span className={cn('w-2 h-2 rounded-full shrink-0', syncDotClass)} />
@@ -353,7 +401,7 @@ export function AppShell({
                   theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark',
                 )
               }
-              className="min-h-11 min-w-11 -mr-1.5 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] active:bg-[var(--surface-2)]"
+              className="min-h-11 min-w-11 -mr-1.5 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] active:scale-[0.95] transition-transform"
             >
               <span className="w-9 h-9 rounded-lg grid place-items-center border border-[var(--border)] bg-[var(--surface)]">
                 {theme === 'dark' ? (
@@ -383,7 +431,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation (< 1024px) */}
       <nav
         aria-label="Điều hướng chính"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-20 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--surface)]/95 grid grid-cols-4 items-center px-2"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-20 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--surface)]/92 backdrop-blur-md grid grid-cols-4 items-center px-2"
       >
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isSelected = activeTab === id;
@@ -394,16 +442,18 @@ export function AppShell({
               aria-current={isSelected ? 'page' : undefined}
               onClick={() => onSelectTab(id)}
               className={cn(
-                'relative min-h-12 flex flex-col items-center justify-center gap-1 py-1 text-[11px] rounded-xl transition-colors',
+                'relative min-h-12 flex flex-col items-center justify-center gap-1 py-1 text-[11px] rounded-xl transition-colors active:scale-[0.95]',
                 isSelected
                   ? 'text-[var(--primary)] font-semibold'
                   : 'text-[var(--faint)] font-medium',
               )}
             >
               {isSelected && (
-                <span
+                <m.span
+                  layoutId="mobile-nav-indicator"
                   aria-hidden="true"
-                  className="absolute top-0 w-7 h-0.5 rounded-full bg-[var(--primary)]"
+                  transition={CADENCE_SPRING.pill}
+                  className="absolute top-0 w-8 h-[2.5px] rounded-full bg-[var(--primary)]"
                 />
               )}
               <Icon size={19} strokeWidth={isSelected ? 2.2 : 1.8} />
