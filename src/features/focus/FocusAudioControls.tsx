@@ -1,5 +1,6 @@
 import { Headphones, Pause, Play } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { AudioEqualizer } from '@/components/ui/MotionPrimitives';
 import type { AudioRuntime } from '@/hooks/useAudioRuntime';
 import type { FocusPreset } from '@/types/audio';
 import { FOCUS_PRESETS } from '@/utils/audioCatalog';
@@ -9,7 +10,11 @@ export function FocusAudioControls({ audio, working }: { audio: AudioRuntime; wo
   return (
     <section aria-label="Nhạc Focus" className="w-full max-w-xs mt-6 border-t border-[var(--border)] pt-4 text-left">
       <label htmlFor="focus-audio-preset" className="flex items-center gap-2 text-xs font-semibold mb-2">
-        <Headphones size={15} /> Nhạc tập trung
+        <Headphones size={15} />
+        <span>Nhạc tập trung</span>
+        {selected.id !== 'off' && (
+          <AudioEqualizer active={audio.status.focusPlaying} className="ml-auto" />
+        )}
       </label>
       <div className="flex items-center gap-2">
         <select id="focus-audio-preset" value={audio.preferences.focusPreset}

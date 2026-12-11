@@ -8,8 +8,14 @@ import {
   SkipForward,
   X,
 } from 'lucide-react';
+import { m } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import {
+  AnimatedCheckIcon,
+  CADENCE_EASE,
+  CADENCE_SPRING,
+} from '@/components/ui/MotionPrimitives';
 import { db } from '@/db/dexie';
 import { listSessionsByTask } from '@/db/repositories/sessionRepo';
 import { toggleSubtask, updateTask } from '@/db/repositories/taskRepo';
@@ -43,6 +49,7 @@ export function FocusModeOverlay({
   onSkipPomodoroBreak,
 }: FocusModeOverlayProps) {
   const [selectedMode, setSelectedMode] = useState<TimerMode>('stopwatch');
+  const [rippleKey, setRippleKey] = useState(0);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   const task = useLiveQuery(async () => {
@@ -130,14 +137,28 @@ export function FocusModeOverlay({
         ? Math.min(1, liveSec / activeSession.pomo_state.work_target_sec)
         : 0;
 
-  const ringCircumference = 2 * Math.PI * 118;
+  const ringCircumference = 2 * Math.PI * 114;
   const strokeDashoffset = ringCircumference * (1 - progressRatio);
+  const dialAccent = isBreakPhase
+    ? 'var(--green)'
+    : isOvertime
+      ? 'var(--amber)'
+      : 'var(--primary)';
+  const isActivelyTicking = Boolean(activeSession) || Boolean(isBreakPhase);
+  const activeTickCount =
+    targetSec || isBreakPhase || activeSession?.pomo_state
+      ? Math.round(progressRatio * 60)
+      : totalElapsedSec % 60;
+  const tipAngleRad = progressRatio * 2 * Math.PI - Math.PI / 2;
+  const tipX = 140 + 114 * Math.cos(tipAngleRad);
+  const tipY = 140 + 114 * Math.sin(tipAngleRad);
 
   const taskTags = task.tag_ids
     .map((id) => tags.find((t) => t.id === id))
     .filter((t): t is Tag => t !== undefined);
 
   const handleTogglePlay = async () => {
+    setRippleKey((k) => k + 1);
     if (activeSession) {
       await pauseTimer({ taskId: task.id, now: new Date(), database: db });
     } else {
@@ -191,10 +212,14 @@ export function FocusModeOverlay({
   };
 
   return (
-    <div
+    <m.div
       role="dialog"
       aria-modal="true"
       aria-label="Chế độ tập trung"
+      initial={{ opacity: 0, scale: 0.975 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.985, transition: { duration: 0.18, ease: CADENCE_EASE.exit } }}
+      transition={{ duration: 0.28, ease: CADENCE_EASE.outExpo }}
       className="fixed inset-0 z-[65] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] bg-[var(--canvas)] flex flex-col overflow-y-auto"
     >
       {/* Header */}
@@ -260,37 +285,82 @@ export function FocusModeOverlay({
           {task.title}
         </h1>
 
-        {/* Progress Ring */}
-        <div className="relative w-60 h-60 sm:w-64 sm:h-64 my-6">
-          <svg viewBox="0 0 260 260" className="w-full h-full -rotate-90">
+        {/* Precision 60-Tick Chronograph Dial */}
+        <div className="relative w-64 h-64 sm:w-72 sm:h-72 my-6">
+          {/* Ambient Breathing Aura (only active while ticking) */}
+          <div
+            aria-hidden="true"
+            className={cn(
+              'pointer-events-none absolute inset-4 rounded-full blur-2xl transition-opacity duration-500',
+              isActivelyTicking ? 'cadence-breathe opacity-100' : 'opacity-0',
+            )}
+            style={{
+              background: `radial-gradient(circle, ${dialAccent} 0%, transparent 72%)`,
+            }}
+          />
+
+          <svg viewBox="0 0 280 280" className="relative z-10 w-full h-full">
+            {/* 60 mechanical bezel ticks */}
+            {Array.from({ length: 60 }, (_, i) => {
+              const angle = (i * 6 - 90) * (Math.PI / 180);
+              const isCardinal = i % 15 === 0;
+              const isMajor = i % 5 === 0;
+              const rOuter = 135;
+              const rInner = isCardinal ? 124 : isMajor ? 127 : 130;
+              const lit = i < activeTickCount || (activeTickCount === 0 && isActivelyTicking && i === 0);
+              return (
+                <line
+                  key={i}
+                  x1={140 + rInner * Math.cos(angle)}
+                  y1={140 + rInner * Math.sin(angle)}
+                  x2={140 + rOuter * Math.cos(angle)}
+                  y2={140 + rOuter * Math.sin(angle)}
+                  stroke={lit ? dialAccent : 'var(--border)'}
+                  strokeWidth={isCardinal ? 2 : isMajor ? 1.5 : 1}
+                  strokeLinecap="round"
+                  opacity={lit ? (isMajor ? 0.95 : 0.72) : isMajor ? 0.8 : 0.45}
+                  className="transition-colors duration-200"
+                />
+              );
+            })}
+
+            {/* Track & active progress arc */}
             <circle
-              cx="130"
-              cy="130"
-              r="118"
+              cx="140"
+              cy="140"
+              r="114"
               fill="none"
               stroke="var(--border)"
-              strokeWidth="4"
+              strokeWidth="3.5"
+              opacity="0.65"
             />
             <circle
-              cx="130"
-              cy="130"
-              r="118"
+              cx="140"
+              cy="140"
+              r="114"
               fill="none"
-              stroke={
-                isBreakPhase
-                  ? 'var(--green)'
-                  : isOvertime
-                    ? 'var(--amber)'
-                    : 'var(--primary)'
-              }
+              stroke={dialAccent}
               strokeWidth="4"
               strokeLinecap="round"
               strokeDasharray={ringCircumference}
               strokeDashoffset={strokeDashoffset}
-              className="transition-[stroke-dashoffset] duration-300"
+              transform="rotate(-90 140 140)"
+              className="transition-[stroke-dashoffset,stroke] duration-300"
             />
+
+            {/* Chronograph tip dot */}
+            {progressRatio > 0.005 && (
+              <circle
+                cx={tipX}
+                cy={tipY}
+                r="4"
+                fill={dialAccent}
+                className="transition-colors duration-300"
+              />
+            )}
           </svg>
-          <div className="absolute inset-0 flex flex-col items-center justify-center">
+
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center">
             <strong className="text-4xl sm:text-5xl font-semibold tracking-tight tabnums">
               {isBreakPhase
                 ? formatMinutesSeconds(breakRemainingSec)
@@ -314,35 +384,39 @@ export function FocusModeOverlay({
         {/* Mode Switcher */}
         {!isBreakPhase && (
           <div className="inline-flex p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] mb-5">
-            <button
-              type="button"
-              onClick={() => void handleSwitchMode('stopwatch')}
-              className={cn(
-                'min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
-                selectedMode === 'stopwatch'
-                  ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
-                  : 'text-[var(--muted-text)]',
-              )}
-            >
-              Bấm giờ
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleSwitchMode('pomodoro')}
-              className={cn(
-                'min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
-                selectedMode === 'pomodoro'
-                  ? 'bg-[var(--surface-2)] text-[var(--text)] font-semibold'
-                  : 'text-[var(--muted-text)]',
-              )}
-            >
-              Pomodoro
-              {activeSession?.pomo_state && (
-                <span className="ml-1.5 text-[11px] text-[var(--primary)]">
-                  #{activeSession.pomo_state.cycle}
-                </span>
-              )}
-            </button>
+            {(['stopwatch', 'pomodoro'] as const).map((mode) => {
+              const active = selectedMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => void handleSwitchMode(mode)}
+                  className={cn(
+                    'relative min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
+                    active
+                      ? 'text-[var(--text)] font-semibold'
+                      : 'text-[var(--muted-text)] hover:text-[var(--text)]',
+                  )}
+                >
+                  {active && (
+                    <m.span
+                      layoutId="focus-mode-pill"
+                      aria-hidden="true"
+                      transition={CADENCE_SPRING.pill}
+                      className="absolute inset-0 rounded-lg bg-[var(--surface-2)]"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    {mode === 'stopwatch' ? 'Bấm giờ' : 'Pomodoro'}
+                    {mode === 'pomodoro' && activeSession?.pomo_state && (
+                      <span className="ml-1.5 text-[11px] text-[var(--primary)]">
+                        #{activeSession.pomo_state.cycle}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -377,23 +451,32 @@ export function FocusModeOverlay({
             </Button>
           ) : (
             <>
-              <Button
-                variant="primary"
-                className="min-w-[140px]"
-                onClick={() => void handleTogglePlay()}
-              >
-                {activeSession ? (
-                  <>
-                    <Pause size={16} fill="currentColor" />
-                    <span>Tạm dừng</span>
-                  </>
-                ) : (
-                  <>
-                    <Play size={16} fill="currentColor" />
-                    <span>{totalElapsedSec > 0 ? 'Tiếp tục' : 'Bắt đầu'}</span>
-                  </>
+              <div className="relative">
+                {rippleKey > 0 && (
+                  <span
+                    key={rippleKey}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-xl lg:rounded-lg border-2 border-[var(--primary)] cadence-ripple"
+                  />
                 )}
-              </Button>
+                <Button
+                  variant="primary"
+                  className="min-w-[140px]"
+                  onClick={() => void handleTogglePlay()}
+                >
+                  {activeSession ? (
+                    <>
+                      <Pause size={16} fill="currentColor" />
+                      <span>Tạm dừng</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play size={16} fill="currentColor" />
+                      <span>{totalElapsedSec > 0 ? 'Tiếp tục' : 'Bắt đầu'}</span>
+                    </>
+                  )}
+                </Button>
+              </div>
               <Button
                 variant="outline"
                 onClick={() => void handleCompleteTask()}
@@ -427,13 +510,13 @@ export function FocusModeOverlay({
                 >
                   <span
                     className={cn(
-                      'w-5 h-5 rounded-md border grid place-items-center shrink-0',
+                      'w-5 h-5 rounded-md border grid place-items-center shrink-0 transition-colors',
                       sub.completed
                         ? 'bg-[var(--green)] border-[var(--green)] text-[var(--green-ink)]'
                         : 'border-[var(--faint)]',
                     )}
                   >
-                    {sub.completed && <Check size={12} strokeWidth={2.5} />}
+                    <AnimatedCheckIcon checked={sub.completed} size={12} />
                   </span>
                   <span
                     className={cn(
@@ -460,6 +543,6 @@ export function FocusModeOverlay({
           </kbd>
         </button>
       </div>
-    </div>
+    </m.div>
   );
 }
