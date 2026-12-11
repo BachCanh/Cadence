@@ -11,6 +11,7 @@ import {
 import { m } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import {
   AnimatedCheckIcon,
   CADENCE_EASE,
@@ -384,41 +385,43 @@ export function FocusModeOverlay({
 
         {/* Mode Switcher */}
         {!isBreakPhase && (
-          <div className="inline-flex p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] mb-5">
-            {(['stopwatch', 'pomodoro'] as const).map((mode) => {
-              const active = selectedMode === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => void handleSwitchMode(mode)}
-                  className={cn(
-                    'relative min-h-10 lg:min-h-8 px-4 lg:px-3 rounded-lg text-xs transition-colors',
-                    active
-                      ? 'text-[var(--text)] font-semibold'
-                      : 'text-[var(--muted-text)] hover:text-[var(--text)]',
-                  )}
-                >
-                  {active && (
-                    <m.span
-                      layoutId="focus-mode-pill"
-                      aria-hidden="true"
-                      transition={CADENCE_SPRING.pill}
-                      className="absolute inset-0 rounded-lg bg-[var(--surface-2)]"
-                    />
-                  )}
-                  <span className="relative z-10">
-                    {mode === 'stopwatch' ? 'Bấm giờ' : 'Pomodoro'}
-                    {mode === 'pomodoro' && activeSession?.pomo_state && (
-                      <span className="ml-1.5 text-[11px] text-[var(--primary)]">
-                        #{activeSession.pomo_state.cycle}
-                      </span>
+          <LiquidGlassSurface variant="pill" refractionScale={10} className="p-1 mb-5">
+            <div className="inline-flex">
+              {(['stopwatch', 'pomodoro'] as const).map((mode) => {
+                const active = selectedMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => void handleSwitchMode(mode)}
+                    className={cn(
+                      'relative min-h-10 lg:min-h-8 px-4 lg:px-3.5 rounded-full text-xs transition-colors',
+                      active
+                        ? 'text-[var(--text)] font-semibold'
+                        : 'text-[var(--muted-text)] hover:text-[var(--text)]',
                     )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+                  >
+                    {active && (
+                      <m.span
+                        layoutId="focus-mode-pill"
+                        aria-hidden="true"
+                        transition={CADENCE_SPRING.pill}
+                        className="absolute inset-0 rounded-full bg-[var(--surface)] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {mode === 'stopwatch' ? 'Bấm giờ' : 'Pomodoro'}
+                      {mode === 'pomodoro' && activeSession?.pomo_state && (
+                        <span className="ml-1.5 text-[11px] text-[var(--primary)]">
+                          #{activeSession.pomo_state.cycle}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </LiquidGlassSurface>
         )}
 
         {/* Controls */}

@@ -1,5 +1,3 @@
-import { format, parseISO } from 'date-fns';
-import { vi } from 'date-fns/locale';
 import {
   Activity,
   BarChart3,
@@ -16,6 +14,7 @@ import {
 } from 'lucide-react';
 import { m } from 'motion/react';
 import { useState, type ReactNode } from 'react';
+import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { CADENCE_SPRING } from '@/components/ui/MotionPrimitives';
 import type { SyncStatus } from '@/contexts/AuthSyncContext';
 import type { UiStyle } from '@/hooks/useTheme';
@@ -59,7 +58,7 @@ const NAV_ITEMS: ReadonlyArray<{
 export function AppShell({
   activeTab,
   onSelectTab,
-  logicalDate,
+  logicalDate: _logicalDate,
   isOnline,
   userEmail = null,
   isGuest = true,
@@ -84,10 +83,6 @@ export function AppShell({
   const completionRatio = totalCount > 0 ? doneCount / totalCount : 0;
   const allDoneToday = totalCount > 0 && doneCount === totalCount;
   const miniRingCirc = 2 * Math.PI * 8;
-
-  const formattedDate = format(parseISO(logicalDate), 'EEE, d MMM', {
-    locale: vi,
-  });
 
   const syncLabel = isGuest
     ? `Khách · ${isOnline ? 'Lưu trên máy' : 'Ngoại tuyến'}`
@@ -385,82 +380,94 @@ export function AppShell({
 
       {/* Main Content Column */}
       <div className="relative z-10 flex-1 min-w-0 flex flex-col">
-        {/* Mobile Header (< 1024px) */}
-        <header className="lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/92 backdrop-blur-md cadence-glass-chrome">
-          <div className="min-h-[52px] px-4 flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center shrink-0">
-              <Activity size={15} />
-            </div>
-            <div className="min-w-0 flex-1 flex items-center gap-2">
-              <span className="text-[14px] font-bold tracking-tight truncate">
-                Cadence
-              </span>
-              {activeTab !== 'Today' && (
-                <span className="text-[11px] text-[var(--faint)] capitalize truncate">
-                  · {formattedDate}
+        {/* Mobile Floating Liquid Glass Top Controls (< 1024px) */}
+        <header className="lg:hidden sticky top-0 z-20 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 px-3 pointer-events-none">
+          <div className="flex items-center gap-2">
+            {/* Left Brand + Daily Progress Glass Pill */}
+            <LiquidGlassSurface
+              variant="pill"
+              refractionScale={10}
+              className="pointer-events-auto min-h-11 px-3 flex-1 min-w-0"
+            >
+              <div className="w-full flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center shrink-0">
+                  <Activity size={14} />
+                </div>
+                <span className="text-[14px] font-bold tracking-tight shrink-0">
+                  Cadence
                 </span>
-              )}
-              {totalCount > 0 && (
-                <span
-                  aria-label={`Hoàn thành ${doneCount} trên ${totalCount} việc`}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold tabnums shrink-0 transition-colors',
-                    allDoneToday
-                      ? 'border-[var(--green)]/35 bg-[var(--green)]/10 text-[var(--green)]'
-                      : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)]',
-                  )}
-                >
-                  <svg width="14" height="14" viewBox="0 0 20 20" className="-rotate-90 shrink-0" aria-hidden="true">
-                    <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
-                    <circle
-                      cx="10"
-                      cy="10"
-                      r="8"
-                      fill="none"
-                      stroke={allDoneToday ? 'var(--green)' : 'var(--primary)'}
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeDasharray={miniRingCirc}
-                      strokeDashoffset={miniRingCirc * (1 - completionRatio)}
-                      className="transition-[stroke-dashoffset,stroke] duration-300"
-                    />
-                  </svg>
-                  <span>
-                    {doneCount}/{totalCount}
+                {totalCount > 0 && (
+                  <span
+                    aria-label={`Hoàn thành ${doneCount} trên ${totalCount} việc`}
+                    className={cn(
+                      'ml-auto inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold tabnums shrink-0 transition-colors',
+                      allDoneToday
+                        ? 'bg-[var(--green)]/14 text-[var(--green)]'
+                        : 'bg-[var(--surface-2)] text-[var(--muted-text)]',
+                    )}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 20 20" className="-rotate-90 shrink-0" aria-hidden="true">
+                      <circle cx="10" cy="10" r="8" fill="none" stroke="var(--border)" strokeWidth="2.5" />
+                      <circle
+                        cx="10"
+                        cy="10"
+                        r="8"
+                        fill="none"
+                        stroke={allDoneToday ? 'var(--green)' : 'var(--primary)'}
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeDasharray={miniRingCirc}
+                        strokeDashoffset={miniRingCirc * (1 - completionRatio)}
+                        className="transition-[stroke-dashoffset,stroke] duration-300"
+                      />
+                    </svg>
+                    <span>
+                      {doneCount}/{totalCount}
+                    </span>
                   </span>
-                </span>
-              )}
-            </div>
+                )}
+              </div>
+            </LiquidGlassSurface>
 
-            {/* Online/Offline Sync Chip */}
-            <div
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-[var(--border)] bg-[var(--surface)] text-[11px] font-medium text-[var(--muted-text)] shrink-0"
+            {/* Sync Status Glass Pill */}
+            <LiquidGlassSurface
+              variant="pill"
+              refractionScale={9}
+              className="pointer-events-auto min-h-11 px-3 shrink-0"
               title={syncTooltip}
             >
-              <span className={cn('w-2 h-2 rounded-full shrink-0', syncDotClass)} />
-              <span>{mobileSyncLabel}</span>
-            </div>
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--muted-text)]">
+                <span className={cn('w-2 h-2 rounded-full shrink-0', syncDotClass)} />
+                <span>{mobileSyncLabel}</span>
+              </div>
+            </LiquidGlassSurface>
 
-            <button
-              type="button"
-              aria-label={themeLabel}
-              onClick={() =>
-                onChangeTheme(
-                  theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark',
-                )
-              }
-              className="min-h-11 min-w-11 -mr-1.5 rounded-xl grid place-items-center text-[var(--muted-text)] hover:text-[var(--text)] active:scale-[0.95] transition-transform"
+            {/* Circular Glass Theme Toggle */}
+            <LiquidGlassSurface
+              variant="circle"
+              interactive
+              refractionScale={10}
+              className="pointer-events-auto w-11 h-11 shrink-0"
             >
-              <span className="w-9 h-9 rounded-lg grid place-items-center border border-[var(--border)] bg-[var(--surface)]">
+              <button
+                type="button"
+                aria-label={themeLabel}
+                onClick={() =>
+                  onChangeTheme(
+                    theme === 'dark' ? 'light' : theme === 'light' ? 'system' : 'dark',
+                  )
+                }
+                className="w-full h-full rounded-full grid place-items-center text-[var(--text)]"
+              >
                 {theme === 'dark' ? (
-                  <Moon size={15} />
+                  <Moon size={16} />
                 ) : theme === 'light' ? (
-                  <Sun size={15} />
+                  <Sun size={16} />
                 ) : (
-                  <Monitor size={15} />
+                  <Monitor size={16} />
                 )}
-              </span>
-            </button>
+              </button>
+            </LiquidGlassSurface>
           </div>
         </header>
 
@@ -476,40 +483,53 @@ export function AppShell({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation (< 1024px) */}
-      <nav
-        aria-label="Điều hướng chính"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-20 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--surface)]/92 backdrop-blur-md cadence-glass-pill-nav grid grid-cols-4 items-center px-2"
-      >
-        {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
-          const isSelected = activeTab === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-current={isSelected ? 'page' : undefined}
-              onClick={() => onSelectTab(id)}
-              className={cn(
-                'relative min-h-12 flex flex-col items-center justify-center gap-1 py-1 text-[11px] rounded-xl transition-colors active:scale-[0.95]',
-                isSelected
-                  ? 'text-[var(--primary)] font-semibold'
-                  : 'text-[var(--faint)] font-medium',
-              )}
-            >
-              {isSelected && (
-                <m.span
-                  layoutId="mobile-nav-indicator"
-                  aria-hidden="true"
-                  transition={CADENCE_SPRING.pill}
-                  className="absolute top-0 w-8 h-[2.5px] rounded-full bg-[var(--primary)]"
-                />
-              )}
-              <Icon size={19} strokeWidth={isSelected ? 2.2 : 1.8} />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      {/* Mobile Floating Liquid Glass Bottom Pill Tab Bar (< 1024px) */}
+      <div className="lg:hidden fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-3 right-3 z-20 pointer-events-none">
+        <LiquidGlassSurface
+          variant="pill"
+          refractionScale={16}
+          bevelWidth={16}
+          className="pointer-events-auto p-1.5"
+        >
+          <nav
+            aria-label="Điều hướng chính"
+            className="w-full grid grid-cols-4 items-center gap-1"
+          >
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+              const isSelected = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-current={isSelected ? 'page' : undefined}
+                  onClick={() => onSelectTab(id)}
+                  className={cn(
+                    'relative min-h-12 flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] rounded-full transition-colors active:scale-[0.96]',
+                    isSelected
+                      ? 'text-[var(--primary)] font-semibold'
+                      : 'text-[var(--muted-text)] font-medium',
+                  )}
+                >
+                  {isSelected && (
+                    <m.span
+                      layoutId="mobile-nav-indicator"
+                      aria-hidden="true"
+                      transition={CADENCE_SPRING.pill}
+                      className="absolute inset-0 rounded-full bg-[var(--surface-2)] shadow-[inset_0_1px_0_rgba(255,255,255,0.22)]"
+                    />
+                  )}
+                  <Icon
+                    size={19}
+                    strokeWidth={isSelected ? 2.25 : 1.85}
+                    className="relative z-10"
+                  />
+                  <span className="relative z-10">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </LiquidGlassSurface>
+      </div>
     </div>
   );
 }

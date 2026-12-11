@@ -10,6 +10,7 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { AnimatePresence, m } from 'motion/react';
+import { LiquidGlassSurface } from '@/components/ui/LiquidGlassSurface';
 import { CADENCE_EASE } from '@/components/ui/MotionPrimitives';
 import { formatClock, formatMinutesSeconds, cn } from '@/lib/utils';
 import type {
@@ -162,11 +163,12 @@ export function ActiveTimersBar({
           exit={{ opacity: 0, y: 12, transition: { duration: 0.16, ease: CADENCE_EASE.exit } }}
           transition={{ duration: 0.24, ease: CADENCE_EASE.outExpo }}
           className={cn(
-            'fixed z-30 bottom-[calc(4.35rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]',
+            'fixed z-30 bottom-[calc(5.1rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 lg:left-[calc(120px+50%)] lg:right-auto lg:-translate-x-1/2 lg:w-[min(860px,calc(100%-280px))]',
             hideOnMobile && 'hidden lg:block',
           )}
         >
-          <div className="relative flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/96 backdrop-blur-md cadence-glass-dock shadow-[0_8px_24px_rgba(14,13,11,0.16)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
+          <LiquidGlassSurface variant="dock" refractionScale={15} bevelWidth={15}>
+          <div className="relative w-full flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2">
         {/* Mobile Collapsed Summary Bar */}
         <div className="lg:hidden flex flex-wrap items-center gap-1 flex-1 min-w-[min(100%,14rem)]">
           {primarySession ? (
@@ -367,6 +369,7 @@ export function ActiveTimersBar({
           </span>
         </button>
       </div>
+          </LiquidGlassSurface>
         </m.div>
       )}
     </AnimatePresence>

@@ -53,86 +53,75 @@
   color-scheme: dark;
 }
 
-/* Apple Liquid Glass Template — Light (iOS 26 / macOS Tahoe) */
+/* Apple iOS 26 Liquid Glass — Layer A (Clean Native Content Plane) + Layer B (Optical Floating Chrome) */
 :root[data-style='liquid-glass'] {
-  --canvas: #dbe8f6;
-  --surface: rgba(255, 255, 255, 0.56);
-  --surface-2: rgba(255, 255, 255, 0.42);
-  --border: rgba(255, 255, 255, 0.62);
-  --text: #0f172a;
-  --muted-text: #334155;
-  --faint: #475569;
-  --primary: #0071e3;
+  --canvas: #f2f2f7;
+  --surface: rgba(255, 255, 255, 0.94);
+  --surface-2: rgba(120, 120, 128, 0.1);
+  --border: rgba(0, 0, 0, 0.06);
+  --text: #1c1c1e;
+  --muted-text: #5a5a60;
+  --faint: #6c6c70;
+  --primary: #007aff;
   --primary-ink: #ffffff;
-  --green: #0a7f4f;
+  --green: #1f8a4c;
   --green-ink: #ffffff;
-  --amber: #b45309;
+  --amber: #c26a00;
   --amber-ink: #ffffff;
-  --rose: #d91c48;
+  --rose: #e0243c;
   --rose-ink: #ffffff;
   --indigo: var(--primary);
-  --glass-bg: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.78) 0%,
-    rgba(255, 255, 255, 0.46) 48%,
-    rgba(255, 255, 255, 0.64) 100%
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Be Vietnam Pro', system-ui, sans-serif;
+
+  /* Optical Glass Layer B tokens (Light) */
+  --lg-tint: rgba(255, 255, 255, 0.56);
+  --lg-tint-strong: rgba(255, 255, 255, 0.72);
+  --lg-rim-gradient: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.14) 36%,
+    rgba(255, 255, 255, 0.08) 64%,
+    rgba(255, 255, 255, 0.56) 100%
   );
-  --glass-dock-bg: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.84) 0%,
-    rgba(255, 255, 255, 0.54) 50%,
-    rgba(255, 255, 255, 0.72) 100%
-  );
-  --glass-rim-top: rgba(255, 255, 255, 0.96);
-  --glass-rim-side: rgba(255, 255, 255, 0.55);
-  --glass-rim-bottom: rgba(15, 23, 42, 0.08);
-  --glass-edge: rgba(255, 255, 255, 0.76);
-  --glass-list-bg: rgba(255, 255, 255, 0.92);
-  --glass-list-border: rgba(15, 23, 42, 0.08);
-  --glass-shadow: 0 12px 32px rgba(15, 23, 42, 0.1), 0 2px 6px rgba(15, 23, 42, 0.05);
-  --glass-dock-shadow: 0 18px 44px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.08);
-  --glass-blur: blur(26px) saturate(210%) brightness(1.04);
+  --lg-inner-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.78), inset 0 -1px 2px rgba(0, 0, 0, 0.06);
+  --lg-drop-shadow: 0 10px 30px rgba(0, 0, 0, 0.09), 0 2px 8px rgba(0, 0, 0, 0.04);
+  --lg-dock-shadow: 0 14px 38px rgba(0, 0, 0, 0.14), 0 3px 10px rgba(0, 0, 0, 0.06);
+  --lg-card-shadow: 0 2px 10px rgba(0, 0, 0, 0.035), 0 1px 2px rgba(0, 0, 0, 0.025);
+  --lg-apple-spring: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* Apple Liquid Glass Template — Dark (iOS 26 / visionOS Midnight) */
 .dark[data-style='liquid-glass'] {
-  --canvas: #050a18;
-  --surface: rgba(255, 255, 255, 0.09);
-  --surface-2: rgba(255, 255, 255, 0.13);
-  --border: rgba(255, 255, 255, 0.18);
-  --text: #f8fafc;
-  --muted-text: #cbd5e1;
-  --faint: #94a3b8;
+  --canvas: #000000;
+  --surface: rgba(28, 28, 30, 0.92);
+  --surface-2: rgba(118, 118, 128, 0.24);
+  --border: rgba(255, 255, 255, 0.09);
+  --text: #f5f5f7;
+  --muted-text: #a1a1a6;
+  --faint: #8e8e93;
   --primary: #0a84ff;
   --primary-ink: #ffffff;
   --green: #30d158;
-  --green-ink: #050a18;
+  --green-ink: #000000;
   --amber: #ffd60a;
-  --amber-ink: #050a18;
+  --amber-ink: #000000;
   --rose: #ff453a;
   --rose-ink: #ffffff;
   --indigo: var(--primary);
-  --glass-bg: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.16) 0%,
-    rgba(255, 255, 255, 0.06) 46%,
-    rgba(255, 255, 255, 0.11) 100%
+
+  /* Optical Glass Layer B tokens (Dark) */
+  --lg-tint: rgba(28, 28, 32, 0.56);
+  --lg-tint-strong: rgba(32, 32, 36, 0.74);
+  --lg-rim-gradient: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    rgba(255, 255, 255, 0.05) 36%,
+    rgba(255, 255, 255, 0.04) 64%,
+    rgba(255, 255, 255, 0.2) 100%
   );
-  --glass-dock-bg: linear-gradient(
-    135deg,
-    rgba(30, 41, 66, 0.72) 0%,
-    rgba(15, 23, 42, 0.56) 50%,
-    rgba(30, 41, 66, 0.66) 100%
-  );
-  --glass-rim-top: rgba(255, 255, 255, 0.38);
-  --glass-rim-side: rgba(255, 255, 255, 0.18);
-  --glass-rim-bottom: rgba(0, 0, 0, 0.35);
-  --glass-edge: rgba(255, 255, 255, 0.22);
-  --glass-list-bg: rgba(13, 19, 33, 0.88);
-  --glass-list-border: rgba(255, 255, 255, 0.1);
-  --glass-shadow: 0 14px 38px rgba(0, 0, 0, 0.44), 0 2px 8px rgba(0, 0, 0, 0.28);
-  --glass-dock-shadow: 0 20px 48px rgba(0, 0, 0, 0.6), 0 4px 14px rgba(0, 0, 0, 0.36);
-  --glass-blur: blur(28px) saturate(195%) brightness(1.06);
+  --lg-inner-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22), inset 0 -1px 2px rgba(0, 0, 0, 0.48);
+  --lg-drop-shadow: 0 12px 34px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+  --lg-dock-shadow: 0 18px 46px rgba(0, 0, 0, 0.64), 0 4px 12px rgba(0, 0, 0, 0.42);
+  --lg-card-shadow: 0 2px 12px rgba(0, 0, 0, 0.28);
 }
 
 @theme inline {
@@ -350,7 +339,11 @@
   animation-play-state: paused;
 }
 
-/* Apple Liquid Glass optical layers — strictly scoped to data-style="liquid-glass" */
+/* ============================================================================
+   Apple iOS 26 Liquid Glass Optical Engine & Layering
+   ============================================================================ */
+
+/* Subtle atmospheric top wash ONLY — never garish neon blobs */
 .cadence-glass-ambient {
   display: none;
 }
@@ -362,204 +355,183 @@
   z-index: 0;
   pointer-events: none;
   background:
-    radial-gradient(52% 48% at 12% 10%, rgba(56, 189, 248, 0.52), transparent 64%),
-    radial-gradient(48% 46% at 86% 14%, rgba(59, 130, 246, 0.42), transparent 62%),
-    radial-gradient(54% 48% at 78% 82%, rgba(52, 211, 153, 0.36), transparent 64%),
-    radial-gradient(46% 42% at 18% 88%, rgba(251, 146, 60, 0.28), transparent 62%),
-    linear-gradient(160deg, #e4effb 0%, #d4e6f9 52%, #dcecf6 100%);
+    radial-gradient(70% 34% at 50% 0%, rgba(147, 197, 253, 0.24), transparent 72%),
+    radial-gradient(45% 28% at 88% 6%, rgba(186, 230, 253, 0.2), transparent 68%),
+    #f2f2f7;
 }
 
 .dark[data-style='liquid-glass'] .cadence-glass-ambient {
   background:
-    radial-gradient(52% 48% at 10% 10%, rgba(10, 132, 255, 0.46), transparent 62%),
-    radial-gradient(48% 46% at 88% 16%, rgba(6, 182, 212, 0.38), transparent 60%),
-    radial-gradient(54% 48% at 76% 84%, rgba(16, 185, 129, 0.26), transparent 62%),
-    radial-gradient(44% 44% at 16% 86%, rgba(37, 99, 235, 0.32), transparent 62%),
-    linear-gradient(160deg, #040814 0%, #071226 52%, #050c1d 100%);
+    radial-gradient(68% 36% at 50% 0%, rgba(10, 132, 255, 0.13), transparent 72%),
+    radial-gradient(46% 30% at 86% 8%, rgba(56, 189, 248, 0.08), transparent 68%),
+    linear-gradient(180deg, #08090d 0%, #000000 38%, #000000 100%);
 }
 
-:root[data-style='liquid-glass'] .cadence-glass-chrome {
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  background: var(--glass-bg);
-  border-color: var(--glass-edge);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim-top),
-    inset 0 0 0 1px var(--glass-rim-side),
-    inset 0 -1px 0 var(--glass-rim-bottom),
-    var(--glass-shadow);
+/* iOS Large Title tight tracking */
+:root[data-style='liquid-glass'] h1 {
+  letter-spacing: -0.035em;
 }
 
-/* macOS Tahoe / iPadOS 26 Floating Glass Sidebar on Desktop */
-@media (min-width: 1024px) {
-  :root[data-style='liquid-glass'] aside.cadence-glass-chrome {
-    margin: 12px 0 12px 12px;
-    height: calc(100dvh - 24px);
-    top: 12px;
-    border: 1px solid var(--glass-edge);
-    border-radius: 24px;
-  }
+/* <LiquidGlassSurface> Machined Specular Rim & Optical Backdrop */
+.lg-surface {
+  transition: transform 280ms var(--lg-apple-spring, cubic-bezier(0.32, 0.72, 0, 1)),
+    box-shadow 220ms ease;
 }
 
-:root[data-style='liquid-glass'] .cadence-glass-panel {
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  background: var(--glass-bg);
-  border-color: var(--glass-edge);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim-top),
-    inset 0 0 0 1px var(--glass-rim-side),
-    inset 0 -1px 0 var(--glass-rim-bottom),
-    var(--glass-shadow);
+/* Crisp Chronograph fallback when data-style="chronograph" */
+:root[data-style='chronograph'] .lg-surface {
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  box-shadow: 0 8px 24px rgba(14, 13, 11, 0.14);
 }
 
-:root[data-style='liquid-glass'] .cadence-glass-dock {
-  backdrop-filter: blur(30px) saturate(210%) brightness(1.06);
-  -webkit-backdrop-filter: blur(30px) saturate(210%) brightness(1.06);
-  background: var(--glass-dock-bg);
-  border-color: var(--glass-edge);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim-top),
-    inset 0 0 0 1px var(--glass-rim-side),
-    inset 0 -1px 0 var(--glass-rim-bottom),
-    var(--glass-dock-shadow);
+.dark[data-style='chronograph'] .lg-surface {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 
-:root[data-style='liquid-glass'] .cadence-glass-pill-nav {
-  left: 12px;
-  right: 12px;
-  bottom: max(10px, env(safe-area-inset-bottom));
-  padding-top: 4px;
-  padding-bottom: 4px;
-  border-radius: 9999px;
-  border: 1px solid var(--glass-edge);
-  background: var(--glass-dock-bg);
-  backdrop-filter: blur(30px) saturate(210%) brightness(1.06);
-  -webkit-backdrop-filter: blur(30px) saturate(210%) brightness(1.06);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim-top),
-    inset 0 -1px 0 var(--glass-rim-bottom),
-    var(--glass-dock-shadow);
+:root[data-style='liquid-glass'] .lg-surface {
+  box-shadow: var(--lg-drop-shadow);
 }
 
-/* Apple iOS 26 Rule: Never stack glass on glass.
-   Task list sits on a clean, high-contrast opaque/near-opaque sheet for effortless reading. */
+:root[data-style='liquid-glass'] .lg-surface[data-lg-variant='dock'],
+:root[data-style='liquid-glass'] .lg-surface[data-lg-variant='pill'] {
+  box-shadow: var(--lg-dock-shadow);
+}
+
+:root[data-style='liquid-glass'] .lg-optical-layer {
+  background-color: var(--lg-tint);
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.05);
+  -webkit-backdrop-filter: blur(24px) saturate(190%) brightness(1.05);
+  box-shadow: var(--lg-inner-shadow);
+}
+
+:root[data-style='liquid-glass'] .lg-surface[data-lg-variant='sheet'] .lg-optical-layer,
+:root[data-style='liquid-glass'] .lg-surface[data-lg-variant='card'] .lg-optical-layer {
+  background-color: var(--lg-tint-strong);
+}
+
+/* Machined 1.25px Specular Rim via CSS Mask Composite (works on all browsers) */
+:root[data-style='liquid-glass'] .lg-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.25px;
+  background: var(--lg-rim-gradient);
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Subtle tactile liquid swell on press */
+:root[data-style='liquid-glass'] .lg-interactive:active {
+  transform: scale(1.032);
+}
+
+/* Layer A: Clean Apple Native Content Cards (NO muddy glass-on-glass) */
 :root[data-style='liquid-glass'] .cadence-task-list {
-  border: 1px solid var(--glass-list-border);
+  border: 1px solid var(--border);
   border-radius: 22px;
-  background-color: var(--glass-list-bg);
-  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+  background-color: var(--surface);
+  box-shadow: var(--lg-card-shadow);
   overflow: hidden;
 }
 
-.dark[data-style='liquid-glass'] .cadence-task-list {
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
-}
-
 :root[data-style='liquid-glass'] .cadence-task-card {
-  border-bottom-color: var(--glass-list-border);
+  border-bottom-color: var(--border);
 }
 
 :root[data-style='liquid-glass'] .cadence-task-card:last-child {
   border-bottom: 0;
 }
 
+/* Today Hero Summary Card — Clean elevated Apple grouped card */
+:root[data-style='liquid-glass'] .cadence-today-hero {
+  border-color: var(--border);
+  background-color: var(--surface);
+  box-shadow: var(--lg-card-shadow);
+}
+
 /* Tinted Liquid Glass Capsule for Primary Timer Action */
 :root[data-style='liquid-glass'] .cadence-timer-capsule {
-  backdrop-filter: blur(14px) saturate(180%);
-  -webkit-backdrop-filter: blur(14px) saturate(180%);
-  border: 1px solid color-mix(in srgb, var(--primary) 34%, var(--glass-edge));
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--primary) 16%, rgba(255, 255, 255, 0.55)) 0%,
-    color-mix(in srgb, var(--primary) 9%, rgba(255, 255, 255, 0.28)) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.72),
-    0 4px 12px color-mix(in srgb, var(--primary) 16%, transparent);
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+  background: color-mix(in srgb, var(--primary) 11%, var(--surface));
+  color: var(--primary);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  transition: transform 240ms var(--lg-apple-spring), background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .dark[data-style='liquid-glass'] .cadence-timer-capsule {
-  border: 1px solid color-mix(in srgb, var(--primary) 42%, rgba(255, 255, 255, 0.22));
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--primary) 28%, rgba(255, 255, 255, 0.1)) 0%,
-    color-mix(in srgb, var(--primary) 14%, rgba(255, 255, 255, 0.04)) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 4px 14px rgba(0, 0, 0, 0.3);
+  border-color: color-mix(in srgb, var(--primary) 36%, transparent);
+  background: color-mix(in srgb, var(--primary) 18%, rgba(28, 28, 30, 0.8));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+:root[data-style='liquid-glass'] .cadence-timer-capsule:active {
+  transform: scale(1.035);
 }
 
 :root[data-style='liquid-glass'] .cadence-timer-capsule[data-running='true'] {
-  border-color: color-mix(in srgb, var(--primary) 65%, rgba(255, 255, 255, 0.55));
-  background: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--primary) 96%, #ffffff) 0%,
-    var(--primary) 100%
-  );
+  border-color: color-mix(in srgb, var(--primary) 72%, #ffffff);
+  background: var(--primary);
   color: var(--primary-ink);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.48),
-    0 6px 20px color-mix(in srgb, var(--primary) 44%, transparent);
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 6px 18px color-mix(in srgb, var(--primary) 42%, transparent);
 }
 
-/* Liquid Glass Today Hero Summary Card */
-:root[data-style='liquid-glass'] .cadence-today-hero {
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  background: var(--glass-bg);
-  border-color: var(--glass-edge);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim-top),
-    inset 0 0 0 1px var(--glass-rim-side),
-    inset 0 -1px 0 var(--glass-rim-bottom),
-    var(--glass-shadow);
+/* Floating Glass Chrome helpers for modals/sheets/sidebar when in Liquid Glass mode */
+:root[data-style='liquid-glass'] .cadence-glass-panel {
+  background-color: var(--lg-tint-strong);
+  backdrop-filter: blur(26px) saturate(190%) brightness(1.05);
+  -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.05);
+  box-shadow: var(--lg-inner-shadow), var(--lg-drop-shadow);
 }
 
-/* Liquid Glass elevation for Settings / Analytics / History surface cards */
-:root[data-style='liquid-glass'] .settings-view section,
+@media (min-width: 1024px) {
+  :root[data-style='liquid-glass'] aside.cadence-glass-chrome {
+    margin: 12px 0 12px 12px;
+    height: calc(100dvh - 24px);
+    top: 12px;
+    border-radius: 24px;
+    border: 1px solid var(--border);
+    background-color: var(--lg-tint-strong);
+    backdrop-filter: blur(26px) saturate(190%) brightness(1.04);
+    -webkit-backdrop-filter: blur(26px) saturate(190%) brightness(1.04);
+    box-shadow: var(--lg-inner-shadow), var(--lg-drop-shadow);
+  }
+}
+
+/* Settings / Analytics / History clean Layer A grouped native cards */
 :root[data-style='liquid-glass'] .settings-view .rounded-2xl.bg-\[var\(--surface\)\],
 :root[data-style='liquid-glass'] .analytics-view .rounded-2xl.bg-\[var\(--surface\)\],
 :root[data-style='liquid-glass'] .history-view .rounded-2xl.bg-\[var\(--surface\)\] {
-  background: var(--glass-bg);
-  border-color: var(--glass-edge);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  box-shadow:
-    inset 0 1px 0 var(--glass-rim-top),
-    inset 0 0 0 1px var(--glass-rim-side),
-    inset 0 -1px 0 var(--glass-rim-bottom),
-    var(--glass-shadow);
-}
-
-/* High-gloss Apple specular highlight on Primary buttons */
-:root[data-style='liquid-glass'] button.bg-\[var\(--primary\)\] {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    0 6px 18px color-mix(in srgb, var(--primary) 36%, transparent);
+  border-color: var(--border);
+  box-shadow: var(--lg-card-shadow);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   :root[data-style='liquid-glass'] {
-    --surface: #ffffff;
-    --surface-2: #e6ecf5;
-    --glass-bg: #ffffff;
-    --glass-dock-bg: #ffffff;
+    --lg-tint: #ffffff;
+    --lg-tint-strong: #ffffff;
   }
   .dark[data-style='liquid-glass'] {
-    --surface: #151b28;
-    --surface-2: #1f2738;
-    --glass-bg: #151b28;
-    --glass-dock-bg: #151b28;
+    --lg-tint: #1c1c1e;
+    --lg-tint-strong: #1c1c1e;
   }
-  :root[data-style='liquid-glass'] .cadence-glass-chrome,
+  :root[data-style='liquid-glass'] .lg-optical-layer,
   :root[data-style='liquid-glass'] .cadence-glass-panel,
-  :root[data-style='liquid-glass'] .cadence-glass-dock,
-  :root[data-style='liquid-glass'] .cadence-glass-pill-nav,
-  :root[data-style='liquid-glass'] .cadence-task-card {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+  :root[data-style='liquid-glass'] aside.cadence-glass-chrome {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }
 

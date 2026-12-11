@@ -8,12 +8,13 @@ export type UiStyle = 'chronograph' | 'liquid-glass';
 const UI_STYLE_STORAGE_KEY = 'cadence:ui-style';
 
 function readStoredUiStyle(): UiStyle {
-  if (typeof window === 'undefined') return 'chronograph';
+  if (typeof window === 'undefined') return 'liquid-glass';
   try {
     const raw = window.localStorage.getItem(UI_STYLE_STORAGE_KEY);
-    return raw === 'liquid-glass' ? 'liquid-glass' : 'chronograph';
+    if (raw === 'chronograph') return 'chronograph';
+    return 'liquid-glass';
   } catch {
-    return 'chronograph';
+    return 'liquid-glass';
   }
 }
 
@@ -53,8 +54,8 @@ export function useTheme(userId: string, theme: ThemeMode = 'system') {
       const color =
         uiStyle === 'liquid-glass'
           ? resolvedTheme === 'dark'
-            ? '#070b14'
-            : '#eef3f9'
+            ? '#000000'
+            : '#f2f2f7'
           : resolvedTheme === 'dark'
             ? '#0e0d0b'
             : '#f7f5f0';

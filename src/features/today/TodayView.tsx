@@ -289,7 +289,7 @@ export function TodayView({
                 </svg>
                 <span
                   className={cn(
-                    'absolute inset-0 grid place-items-center text-[11px] font-bold tabnums',
+                    'absolute inset-0 flex items-center justify-center leading-none text-[11px] font-bold tabnums',
                     allDoneToday ? 'text-[var(--green)]' : 'text-[var(--text)]',
                   )}
                 >
@@ -601,7 +601,7 @@ export function TodayView({
         onClick={() => setQuickAddSheetOpen(true)}
         className={cn(
           'lg:hidden fixed right-4 z-30 min-h-12 px-4 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] font-semibold text-sm inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(14,13,11,0.22)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] active:scale-[0.96] transition-[transform,bottom] duration-200',
-          'bottom-[var(--mobile-fab-bottom,calc(4.65rem+env(safe-area-inset-bottom)))]',
+          'bottom-[var(--mobile-fab-bottom,calc(5.2rem+env(safe-area-inset-bottom)))]',
         )}
       >
         <Plus size={18} strokeWidth={2.5} />
