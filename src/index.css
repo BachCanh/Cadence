@@ -268,19 +268,6 @@
   animation-play-state: paused;
 }
 
-/* Smooth CSS grid accordion without layout-thrashing height animations */
-.cadence-accordion-grid {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows var(--dur-state) var(--ease-out-expo);
-}
-.cadence-accordion-grid[data-open='true'] {
-  grid-template-rows: 1fr;
-}
-.cadence-accordion-inner {
-  overflow: hidden;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto !important;
