@@ -3,11 +3,27 @@ import { db } from '@/db/dexie';
 import { updateUserSettings } from '@/db/repositories/settingsRepo';
 import type { ThemeMode } from '@/types/models';
 
+export type UiStyle = 'chronograph' | 'liquid-glass';
+
+const UI_STYLE_STORAGE_KEY = 'cadence:ui-style';
+
+function readStoredUiStyle(): UiStyle {
+  if (typeof window === 'undefined') return 'chronograph';
+  try {
+    const raw = window.localStorage.getItem(UI_STYLE_STORAGE_KEY);
+    return raw === 'liquid-glass' ? 'liquid-glass' : 'chronograph';
+  } catch {
+    return 'chronograph';
+  }
+}
+
 export function useTheme(userId: string, theme: ThemeMode = 'system') {
   const [systemDark, setSystemDark] = useState<boolean>(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return true;
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
+
+  const [uiStyle, setUiStyleState] = useState<UiStyle>(readStoredUiStyle);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
@@ -30,14 +46,21 @@ export function useTheme(userId: string, theme: ThemeMode = 'system') {
       root.classList.remove('dark');
       root.dataset.theme = 'light';
     }
+    root.dataset.style = uiStyle;
+
     const metaThemeColor = document.querySelector('meta[name="theme-color"]');
     if (metaThemeColor) {
-      metaThemeColor.setAttribute(
-        'content',
-        resolvedTheme === 'dark' ? '#0e0d0b' : '#f7f5f0',
-      );
+      const color =
+        uiStyle === 'liquid-glass'
+          ? resolvedTheme === 'dark'
+            ? '#070b14'
+            : '#eef3f9'
+          : resolvedTheme === 'dark'
+            ? '#0e0d0b'
+            : '#f7f5f0';
+      metaThemeColor.setAttribute('content', color);
     }
-  }, [resolvedTheme]);
+  }, [resolvedTheme, uiStyle]);
 
   const setTheme = useCallback(
     async (nextTheme: ThemeMode) => {
@@ -46,5 +69,14 @@ export function useTheme(userId: string, theme: ThemeMode = 'system') {
     [userId],
   );
 
-  return { theme, resolvedTheme, setTheme };
+  const setUiStyle = useCallback((nextStyle: UiStyle) => {
+    setUiStyleState(nextStyle);
+    try {
+      window.localStorage.setItem(UI_STYLE_STORAGE_KEY, nextStyle);
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }, []);
+
+  return { theme, resolvedTheme, setTheme, uiStyle, setUiStyle };
 }
