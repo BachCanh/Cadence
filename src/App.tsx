@@ -62,6 +62,7 @@ export function App() {
   const [keyboardTaskId, setKeyboardTaskId] = useState<string | null>(null);
   const [forceStretchOpen, setForceStretchOpen] = useState(false);
   const [shortcutHudOpen, setShortcutHudOpen] = useState(false);
+  const [settingsInitialSection, setSettingsInitialSection] = useState<'account' | 'workday' | 'alerts' | 'stretch' | 'tags' | 'backup'>('workday');
 
   const quickAddInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -257,6 +258,7 @@ export function App() {
   });
 
   const handleOpenRecurringSettings = useCallback(() => {
+    setSettingsInitialSection('tags');
     setActiveTab('Settings');
     window.setTimeout(() => {
       document
@@ -358,6 +360,7 @@ export function App() {
                 logicalDate={logicalDate}
                 settings={settings}
                 tags={tags}
+                initialSection={settingsInitialSection}
                 onNotify={(msg, action) => pushToast({ message: msg, tone: 'success', action })}
               />
             )}
