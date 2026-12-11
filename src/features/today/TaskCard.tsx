@@ -240,43 +240,25 @@ function TaskCardContent({
         </button>
       </div>
 
-      {/* Bottom/Right Group: Timer Readout + Streamlined Controls */}
+      {/* Right/Bottom Group: Tinted Glass Timer Capsule + Streamlined Controls */}
       <div className="flex items-center justify-between lg:justify-end gap-2 pl-11 lg:pl-0 shrink-0">
-        {/* Timer readout */}
-        <div className="flex flex-row lg:flex-col items-baseline lg:items-end gap-1.5 lg:gap-0 min-w-[74px] lg:min-w-[84px] shrink-0">
-          <span
-            className={cn(
-              'inline-flex items-center gap-1.5 text-xs font-semibold tabnums',
-              isRunning
-                ? 'text-[var(--primary)]'
-                : isCompleted
-                  ? 'text-[var(--green)]'
-                  : 'text-[var(--text)]',
-            )}
-          >
-            {isRunning && (
-              <span
-                aria-hidden="true"
-                className="w-1.5 h-1.5 rounded-full bg-[var(--primary)] cadence-beat shrink-0"
-              />
-            )}
-            {formatClock(elapsedSec)}
-          </span>
-          <span className="text-[11px] text-[var(--faint)] tabnums">
+        {/* Target / Mode / Overtime subtle readout */}
+        <div className="flex flex-row lg:flex-col items-baseline lg:items-end gap-1.5 lg:gap-0 text-[11px] text-[var(--faint)] tabnums shrink-0">
+          <span>
             {targetSec !== null
-              ? `/ ${formatClock(targetSec)}`
+              ? `Mục tiêu ${formatClock(targetSec)}`
               : preferredMode === 'pomodoro'
                 ? 'Pomodoro'
                 : 'Bấm giờ'}
           </span>
           {isOvertime && overtimeSec > 0 && (
-            <span className="text-[11px] font-semibold text-[var(--amber)] tabnums">
+            <span className="font-semibold text-[var(--amber)]">
               +{Math.ceil(overtimeSec / 60)}p OT
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-2 lg:gap-1.5">
+        <div className="flex items-center gap-1.5">
           {/* Desktop quick mode toggle (Stopwatch / Pomodoro); on mobile available in Focus Mode */}
           <button
             type="button"
@@ -292,7 +274,7 @@ function TaskCardContent({
               onToggleMode(task);
             }}
             className={cn(
-              'hidden lg:grid w-7 h-7 rounded-md place-items-center shrink-0 transition-colors',
+              'hidden lg:grid w-8 h-8 rounded-full place-items-center shrink-0 transition-colors',
               preferredMode === 'pomodoro'
                 ? 'text-[var(--primary)] bg-[var(--primary)]/12'
                 : 'text-[var(--faint)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]',
@@ -305,26 +287,32 @@ function TaskCardContent({
             )}
           </button>
 
-          {/* Prominent Play/Pause button */}
+          {/* Primary Tinted Glass Capsule Timer Button (Play/Pause + Live Mono Clock) */}
           <button
             type="button"
+            data-running={isRunning ? 'true' : 'false'}
             aria-label={isRunning ? 'Tạm dừng đồng hồ' : 'Bắt đầu đồng hồ'}
             onClick={(e) => {
               e.stopPropagation();
               onToggleTimer(task);
             }}
             className={cn(
-              'min-h-[44px] min-w-[44px] lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-lg border grid place-items-center shrink-0 transition-colors active:scale-[0.97]',
+              'cadence-timer-capsule min-h-[40px] lg:min-h-8 px-3.5 lg:px-3 rounded-full border inline-flex items-center gap-2 shrink-0 transition-[transform,background-color,border-color,color,box-shadow] duration-150 active:scale-[0.96]',
               isRunning
                 ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-ink)]'
-                : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--primary)]',
+                : isCompleted
+                  ? 'border-[var(--green)]/35 bg-[var(--green)]/10 text-[var(--green)] hover:border-[var(--green)]'
+                  : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text)] hover:border-[var(--primary)]',
             )}
           >
             {isRunning ? (
-              <Pause size={16} fill="currentColor" />
+              <Pause size={13} fill="currentColor" className="shrink-0" />
             ) : (
-              <Play size={16} fill="currentColor" />
+              <Play size={13} fill="currentColor" className="shrink-0" />
             )}
+            <span className="text-xs font-semibold tabnums">
+              {formatClock(elapsedSec)}
+            </span>
           </button>
 
           {/* Focus Mode button */}
@@ -335,9 +323,9 @@ function TaskCardContent({
               e.stopPropagation();
               onOpenFocus(task);
             }}
-            className="min-h-[44px] min-w-[44px] lg:min-h-8 lg:min-w-8 rounded-xl lg:rounded-lg grid place-items-center text-[var(--muted-text)] hover:text-[var(--primary)] hover:bg-[var(--surface-2)] shrink-0"
+            className="min-h-[40px] min-w-[40px] lg:min-h-8 lg:min-w-8 rounded-full grid place-items-center text-[var(--muted-text)] hover:text-[var(--primary)] hover:bg-[var(--surface-2)] shrink-0 transition-colors"
           >
-            <Focus size={17} />
+            <Focus size={16} />
           </button>
         </div>
       </div>

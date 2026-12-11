@@ -240,60 +240,139 @@ export function TodayView({
     searchQuery.trim().length > 0 || priorityFilter !== 'all';
   const filterBarOpen = showMobileFilter || hasActiveFilter;
 
+  const completionPctInt = Math.round(completionPct * 100);
+  const heroRingCirc = 2 * Math.PI * 22;
+
   return (
     <div className="today-view">
-      {/* Page Heading */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4 lg:mb-6">
+      {/* Unified Floating Hero Summary Card (Header + Daily Progress + Quick Filter Toggle) */}
+      <section className="cadence-today-hero rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 mb-4 lg:mb-5">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-[26px] lg:text-3xl font-bold tracking-tight leading-tight">
+          <div className="min-w-0">
+            <div className="text-xs font-medium text-[var(--muted-text)] capitalize">
+              {dateSubtitle}
+            </div>
+            <h1 className="text-[26px] lg:text-3xl font-bold tracking-tight leading-tight mt-0.5">
               Hôm nay
             </h1>
-            <p className="text-xs text-[var(--muted-text)] flex flex-wrap items-center gap-2 mt-1 tabnums">
-              <span className="capitalize">{dateSubtitle}</span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {completedCount}/{totalCount} xong
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                <strong className="text-[var(--primary)] font-semibold">
-                  {formatDurationShort(totalActualSec)}
-                </strong>
-                {totalTargetSec > 0 && (
-                  <span className="text-[var(--faint)]">
-                    {' '}
-                    / {formatDurationShort(totalTargetSec)}
-                  </span>
-                )}
-              </span>
-            </p>
           </div>
 
-          <button
-            type="button"
-            aria-label={filterBarOpen ? 'Ẩn tìm kiếm và lọc' : 'Tìm kiếm và lọc'}
-            aria-expanded={filterBarOpen}
-            onClick={() => setShowMobileFilter((v) => !v)}
-            className={cn(
-              'lg:hidden min-h-11 min-w-11 rounded-xl border grid place-items-center shrink-0 transition-colors',
-              filterBarOpen
-                ? 'border-[var(--primary)] bg-[var(--primary)]/12 text-[var(--primary)]'
-                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)]',
+          <div className="flex items-center gap-2.5 shrink-0">
+            {/* Compact Circular Daily Progress Gauge */}
+            {totalCount > 0 && (
+              <div
+                aria-label={`Tiến độ ngày ${completionPctInt}%`}
+                className="relative w-12 h-12 grid place-items-center shrink-0"
+              >
+                <svg width="48" height="48" viewBox="0 0 52 52" className="-rotate-90" aria-hidden="true">
+                  <circle
+                    cx="26"
+                    cy="26"
+                    r="22"
+                    fill="none"
+                    stroke="var(--border)"
+                    strokeWidth="3.5"
+                    opacity="0.7"
+                  />
+                  <circle
+                    cx="26"
+                    cy="26"
+                    r="22"
+                    fill="none"
+                    stroke={allDoneToday ? 'var(--green)' : 'var(--primary)'}
+                    strokeWidth="3.5"
+                    strokeLinecap="round"
+                    strokeDasharray={heroRingCirc}
+                    strokeDashoffset={heroRingCirc * (1 - completionPct)}
+                    className="transition-[stroke-dashoffset,stroke] duration-300"
+                  />
+                </svg>
+                <span
+                  className={cn(
+                    'absolute inset-0 grid place-items-center text-[11px] font-bold tabnums',
+                    allDoneToday ? 'text-[var(--green)]' : 'text-[var(--text)]',
+                  )}
+                >
+                  {completionPctInt}%
+                </span>
+              </div>
             )}
-          >
-            <SlidersHorizontal size={17} />
-          </button>
+
+            <button
+              type="button"
+              aria-label={filterBarOpen ? 'Ẩn tìm kiếm và lọc' : 'Tìm kiếm và lọc'}
+              aria-expanded={filterBarOpen}
+              onClick={() => setShowMobileFilter((v) => !v)}
+              className={cn(
+                'lg:hidden min-h-11 min-w-11 rounded-full border grid place-items-center shrink-0 transition-colors active:scale-[0.95]',
+                filterBarOpen
+                  ? 'border-[var(--primary)] bg-[var(--primary)]/14 text-[var(--primary)]'
+                  : 'border-[var(--border)] bg-[var(--surface-2)]/70 text-[var(--muted-text)]',
+              )}
+            >
+              <SlidersHorizontal size={17} />
+            </button>
+          </div>
+        </div>
+
+        {/* Metrics + Integrated Daily Progress Bar */}
+        <div className="mt-3.5 pt-3 border-t border-[var(--border)]/70">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabnums mb-2">
+            <div className="inline-flex items-center gap-2">
+              {allDoneToday ? (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--green)]">
+                  <CheckCircle2 size={14} className="shrink-0" />
+                  <span>Trọn nhịp · {completedCount}/{totalCount} việc</span>
+                </span>
+              ) : (
+                <span className="text-[var(--muted-text)]">
+                  Hoàn thành{' '}
+                  <strong className="text-[var(--text)] font-semibold">
+                    {completedCount}/{totalCount}
+                  </strong>{' '}
+                  việc
+                </span>
+              )}
+            </div>
+
+            <div className="text-[var(--muted-text)]">
+              <strong className="text-[var(--primary)] font-semibold">
+                {formatDurationShort(totalActualSec)}
+              </strong>
+              {totalTargetSec > 0 && (
+                <span className="text-[var(--faint)]">
+                  {' '}
+                  / {formatDurationShort(totalTargetSec)}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="relative h-1.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">
+            <div
+              className={cn(
+                'h-full w-full origin-left rounded-full transition-[transform,background-color] duration-300',
+                allDoneToday ? 'bg-[var(--green)]' : 'bg-[var(--primary)]',
+              )}
+              style={{ transform: `scaleX(${totalCount > 0 ? Math.max(0.02, completionPct) : 0})` }}
+            />
+            {allDoneToday && (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent cadence-shimmer-once"
+              />
+            )}
+          </div>
         </div>
 
         {/* Search + Priority filter (always visible on lg, toggleable on mobile) */}
         <div
           className={cn(
-            'items-center gap-2 w-full sm:w-auto',
+            'items-center gap-2 w-full mt-3 pt-3 border-t border-[var(--border)]/70',
             filterBarOpen ? 'flex' : 'hidden lg:flex',
           )}
         >
-          <div className="min-h-11 lg:min-h-8 flex-1 sm:flex-none flex items-center gap-1.5 px-3 lg:px-2.5 rounded-xl lg:rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs focus-within:border-[var(--primary)] transition-colors">
+          <div className="min-h-10 lg:min-h-8 flex-1 flex items-center gap-1.5 px-3 rounded-full border border-[var(--border)] bg-[var(--surface-2)]/65 text-xs focus-within:border-[var(--primary)] transition-colors">
             <Search size={14} className="text-[var(--faint)] shrink-0" />
             <input
               ref={searchInputRef}
@@ -301,8 +380,8 @@ export function TodayView({
               aria-label="Tìm kiếm việc"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm việc..."
-              className="w-full sm:w-36 bg-transparent border-0 outline-none text-xs text-[var(--text)] placeholder:text-[var(--faint)]"
+              placeholder="Tìm việc hôm nay..."
+              className="w-full bg-transparent border-0 outline-none text-xs text-[var(--text)] placeholder:text-[var(--faint)]"
             />
             <span aria-hidden="true" className="hidden lg:inline text-[var(--faint)]">
               (/)
@@ -312,7 +391,7 @@ export function TodayView({
                 type="button"
                 aria-label="Xóa tìm kiếm"
                 onClick={() => setSearchQuery('')}
-                className="min-h-8 min-w-8 grid place-items-center text-[var(--faint)] hover:text-[var(--text)]"
+                className="min-h-7 min-w-7 grid place-items-center text-[var(--faint)] hover:text-[var(--text)]"
               >
                 <X size={14} />
               </button>
@@ -325,7 +404,7 @@ export function TodayView({
             onChange={(e) =>
               setPriorityFilter(e.target.value as Priority | 'all')
             }
-            className="min-h-11 lg:min-h-8 px-3 lg:px-2.5 rounded-xl lg:rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--text)] outline-none shrink-0"
+            className="min-h-10 lg:min-h-8 px-3 rounded-full border border-[var(--border)] bg-[var(--surface-2)]/65 text-xs text-[var(--text)] outline-none shrink-0"
           >
             <option value="all">Mọi ưu tiên</option>
             <option value="high">Cao</option>
@@ -334,34 +413,7 @@ export function TodayView({
             <option value="none">Không có</option>
           </select>
         </div>
-      </div>
-
-      {/* Daily Rhythm Progress Strip */}
-      {totalCount > 0 && (
-        <div className="mb-4 lg:mb-5">
-          <div className="relative h-1.5 w-full rounded-full bg-[var(--surface-2)] overflow-hidden">
-            <div
-              className={cn(
-                'h-full w-full origin-left rounded-full transition-[transform,background-color] duration-300',
-                allDoneToday ? 'bg-[var(--green)]' : 'bg-[var(--primary)]',
-              )}
-              style={{ transform: `scaleX(${Math.max(0.02, completionPct)})` }}
-            />
-            {allDoneToday && (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent cadence-shimmer-once"
-              />
-            )}
-          </div>
-          {allDoneToday && (
-            <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--green)]">
-              <CheckCircle2 size={14} className="shrink-0" />
-              <span>Trọn nhịp hôm nay · {completedCount}/{totalCount} việc hoàn thành</span>
-            </div>
-          )}
-        </div>
-      )}
+      </section>
 
       {/* Carry-over Banner */}
       <CarryOverBanner
