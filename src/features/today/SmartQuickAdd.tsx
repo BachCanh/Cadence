@@ -173,7 +173,7 @@ export function SmartQuickAdd({
   const card = (
     <section
       className={cn(
-        'rounded-2xl border border-[var(--border)] bg-[var(--surface)] transition-colors focus-within:border-[var(--primary)]/70',
+        'rounded-2xl border border-[var(--border)] bg-[var(--surface)] cadence-glass-panel transition-colors focus-within:border-[var(--primary)]/70',
         variant === 'inline'
           ? 'mb-6 px-3.5'
           : 'w-full rounded-b-none rounded-t-[22px] border-x-0 border-b-0 px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-12px_32px_rgba(14,13,11,0.2)] dark:shadow-[0_-14px_36px_rgba(0,0,0,0.55)]',

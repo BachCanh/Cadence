@@ -166,7 +166,7 @@ export function ActiveTimersBar({
             hideOnMobile && 'hidden lg:block',
           )}
         >
-          <div className="relative flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/96 backdrop-blur-md shadow-[0_8px_24px_rgba(14,13,11,0.16)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
+          <div className="relative flex flex-wrap lg:flex-nowrap items-center gap-1.5 lg:gap-2.5 p-1.5 lg:p-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)]/96 backdrop-blur-md cadence-glass-dock shadow-[0_8px_24px_rgba(14,13,11,0.16)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)]">
         {/* Mobile Collapsed Summary Bar */}
         <div className="lg:hidden flex flex-wrap items-center gap-1 flex-1 min-w-[min(100%,14rem)]">
           {primarySession ? (

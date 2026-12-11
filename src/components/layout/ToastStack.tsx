@@ -25,7 +25,7 @@ export function ToastStack({ toasts, onDismiss }: ToastStackProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.96, transition: { duration: 0.15, ease: CADENCE_EASE.exit } }}
             transition={{ duration: 0.22, ease: CADENCE_EASE.outExpo }}
-            className="group relative overflow-hidden pointer-events-auto flex items-center gap-2.5 pl-3.5 pr-1.5 py-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] shadow-[0_8px_24px_rgba(14,13,11,0.18)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] text-xs"
+            className="group relative overflow-hidden pointer-events-auto flex items-center gap-2.5 pl-3.5 pr-1.5 py-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] cadence-glass-dock shadow-[0_8px_24px_rgba(14,13,11,0.18)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] text-xs"
           >
             {toast.tone === 'success' ? (
               <CheckCircle2 size={16} className="text-[var(--green)] shrink-0" />

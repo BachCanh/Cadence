@@ -6,10 +6,15 @@ import {
   ArrowUp,
   Bell,
   CalendarDays,
+  Check,
   Download,
   FileSpreadsheet,
+  Monitor,
+  Moon,
   Pencil,
   Plus,
+  Sparkles,
+  Sun,
   Tag as TagIcon,
   Timer,
   Trash2,
@@ -22,6 +27,7 @@ import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { CADENCE_EASE, CADENCE_SPRING } from '@/components/ui/MotionPrimitives';
 import { useAuthSync } from '@/contexts/AuthSyncContext';
+import type { UiStyle } from '@/hooks/useTheme';
 import { db } from '@/db/dexie';
 import { restoreSoftDeletedRecord } from '@/db/repositories/outbox';
 import {
@@ -49,6 +55,7 @@ import type {
   RecurringRule,
   StretchChecklistItem,
   Tag,
+  ThemeMode,
   UserSettings,
 } from '@/types/models';
 import {
@@ -59,6 +66,7 @@ import { AlarmSoundSettings } from './AlarmSoundSettings';
 import { AccountPasswordForm } from './AccountPasswordForm';
 
 export type SettingsSectionKey =
+  | 'appearance'
   | 'account'
   | 'workday'
   | 'alerts'
@@ -71,6 +79,10 @@ export interface SettingsViewProps {
   logicalDate: string;
   settings: UserSettings;
   tags: Tag[];
+  theme: ThemeMode;
+  onChangeTheme: (theme: ThemeMode) => void;
+  uiStyle: UiStyle;
+  onChangeUiStyle: (style: UiStyle) => void;
   initialSection?: SettingsSectionKey;
   onNotify: (message: string, action?: ToastAction) => void;
 }
@@ -246,6 +258,10 @@ export function SettingsView({
   logicalDate,
   settings,
   tags,
+  theme,
+  onChangeTheme,
+  uiStyle,
+  onChangeUiStyle,
   initialSection = 'workday',
   onNotify,
 }: SettingsViewProps) {
@@ -529,6 +545,13 @@ export function SettingsView({
     meta: string;
   }> = [
     {
+      key: 'appearance',
+      label: 'Giao diện & Chất liệu',
+      shortLabel: 'Giao diện',
+      icon: Sparkles,
+      meta: uiStyle === 'liquid-glass' ? 'Glass' : 'Classic',
+    },
+    {
       key: 'workday',
       label: 'Nhịp & Pomodoro',
       shortLabel: 'Pomodoro',
@@ -620,7 +643,7 @@ export function SettingsView({
           role="tablist"
           aria-label="Danh mục cài đặt"
           aria-orientation="vertical"
-          className="hidden lg:grid gap-1 sticky top-8 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5"
+          className="hidden lg:grid gap-1 sticky top-8 rounded-2xl border border-[var(--border)] bg-[var(--surface)] cadence-glass-panel p-1.5"
         >
           {categories.map(({ key, label, icon: Icon, meta }) => {
             const active = activeSection === key;
@@ -676,6 +699,174 @@ export function SettingsView({
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16, ease: CADENCE_EASE.outExpo }}
           >
+            {/* 0. Appearance & Material Template */}
+            {activeSection === 'appearance' && (
+              <div>
+                <SettingsPanelHeader
+                  icon={<Sparkles size={18} />}
+                  title="Giao diện & Chất liệu"
+                  subtitle="Chuyển đổi tức thì giữa phong cách Chronograph tối giản và kính mờ Apple Liquid Glass."
+                />
+
+                <div className="space-y-4">
+                  {/* Template Cards */}
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] cadence-glass-panel p-4 space-y-3">
+                    <div>
+                      <h3 className="text-[13px] font-semibold">Phong cách hiển thị (Template)</h3>
+                      <p className="text-xs text-[var(--muted-text)] mt-0.5">
+                        Lưu cục bộ trên thiết bị này, đổi mượt tức thì không tải lại trang
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {/* Chronograph Card */}
+                      <button
+                        type="button"
+                        aria-pressed={uiStyle === 'chronograph'}
+                        onClick={() => onChangeUiStyle('chronograph')}
+                        className={cn(
+                          'group text-left rounded-2xl border p-3 transition-all active:scale-[0.985]',
+                          uiStyle === 'chronograph'
+                            ? 'border-[var(--primary)] bg-[var(--primary)]/[0.06] ring-1 ring-[var(--primary)]/30'
+                            : 'border-[var(--border)] bg-[var(--surface-2)]/40 hover:border-[var(--faint)]',
+                        )}
+                      >
+                        {/* Mini UI Preview: Chronograph */}
+                        <div className="h-24 rounded-xl bg-[#11100e] border border-[#2e2b25] p-2.5 flex flex-col justify-between mb-3 overflow-hidden">
+                          <div className="flex items-center justify-between">
+                            <span className="w-12 h-2 rounded-full bg-[#f5f2eb]/80" />
+                            <span className="w-5 h-5 rounded-md bg-[#f97316] grid place-items-center">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#0e0d0b]" />
+                            </span>
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="h-6 rounded-lg bg-[#1a1815] border border-[#2e2b25] px-2 flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full border border-[#f97316]" />
+                              <span className="w-16 h-1.5 rounded-full bg-[#f5f2eb]/65" />
+                              <span className="ml-auto w-6 h-1.5 rounded-full bg-[#f97316]/85" />
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-[#26231e] overflow-hidden">
+                              <div className="h-full w-2/3 bg-[#f97316] rounded-full" />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-[13px] font-semibold">Chronograph</div>
+                            <div className="text-[11px] text-[var(--muted-text)] mt-0.5">
+                              Phẳng · Ấm · Chính xác như đồng hồ cơ
+                            </div>
+                          </div>
+                          {uiStyle === 'chronograph' && (
+                            <span className="w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center shrink-0">
+                              <Check size={12} strokeWidth={2.5} />
+                            </span>
+                          )}
+                        </div>
+                      </button>
+
+                      {/* Apple Liquid Glass Card */}
+                      <button
+                        type="button"
+                        aria-pressed={uiStyle === 'liquid-glass'}
+                        onClick={() => onChangeUiStyle('liquid-glass')}
+                        className={cn(
+                          'group text-left rounded-2xl border p-3 transition-all active:scale-[0.985]',
+                          uiStyle === 'liquid-glass'
+                            ? 'border-[var(--primary)] bg-[var(--primary)]/[0.06] ring-1 ring-[var(--primary)]/30'
+                            : 'border-[var(--border)] bg-[var(--surface-2)]/40 hover:border-[var(--faint)]',
+                        )}
+                      >
+                        {/* Mini UI Preview: Apple Liquid Glass */}
+                        <div
+                          className="h-24 rounded-xl border border-white/25 p-2.5 flex flex-col justify-between mb-3 overflow-hidden relative"
+                          style={{
+                            background:
+                              'radial-gradient(85% 80% at 15% 15%, rgba(56,189,248,0.45), transparent 65%), radial-gradient(80% 75% at 88% 85%, rgba(10,132,255,0.42), transparent 65%), #09111f',
+                          }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="w-12 h-2 rounded-full bg-white/85" />
+                            <span className="w-5 h-5 rounded-full bg-[#0a84ff] shadow-[0_2px_10px_rgba(10,132,255,0.6)] grid place-items-center">
+                              <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                            </span>
+                          </div>
+                          <div className="space-y-1.5">
+                            <div className="h-6 rounded-xl bg-white/14 border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.3)] backdrop-blur-md px-2 flex items-center gap-1.5">
+                              <span className="w-2.5 h-2.5 rounded-full border border-[#38bdf8]" />
+                              <span className="w-16 h-1.5 rounded-full bg-white/80" />
+                              <span className="ml-auto w-6 h-1.5 rounded-full bg-[#38bdf8]" />
+                            </div>
+                            <div className="mx-auto w-24 h-2.5 rounded-full bg-white/18 border border-white/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.35)]" />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <div className="text-[13px] font-semibold">Liquid Glass</div>
+                            <div className="text-[11px] text-[var(--muted-text)] mt-0.5">
+                              Kính mờ · Phản quang chiều sâu kiểu Apple
+                            </div>
+                          </div>
+                          {uiStyle === 'liquid-glass' && (
+                            <span className="w-5 h-5 rounded-full bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center shrink-0">
+                              <Check size={12} strokeWidth={2.5} />
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Color Mode Card */}
+                  <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] cadence-glass-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-[13px] font-semibold">Chế độ Sáng / Tối</h3>
+                      <p className="text-xs text-[var(--muted-text)] mt-0.5">
+                        Kết hợp tự do với cả 2 phong cách Chronograph và Liquid Glass
+                      </p>
+                    </div>
+                    <div className="inline-flex p-1 rounded-xl border border-[var(--border)] bg-[var(--surface-2)] shrink-0">
+                      {(
+                        [
+                          { mode: 'light', label: 'Sáng', icon: Sun },
+                          { mode: 'dark', label: 'Tối', icon: Moon },
+                          { mode: 'system', label: 'Hệ thống', icon: Monitor },
+                        ] as const
+                      ).map(({ mode, label, icon: Icon }) => {
+                        const active = theme === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => onChangeTheme(mode)}
+                            className={cn(
+                              'relative min-h-9 lg:min-h-8 px-3 rounded-lg text-xs inline-flex items-center gap-1.5 transition-colors',
+                              active
+                                ? 'text-[var(--text)] font-semibold'
+                                : 'text-[var(--muted-text)] hover:text-[var(--text)]',
+                            )}
+                          >
+                            {active && (
+                              <m.span
+                                layoutId="settings-theme-pill"
+                                aria-hidden="true"
+                                transition={CADENCE_SPRING.pill}
+                                className="absolute inset-0 rounded-lg bg-[var(--surface)] shadow-xs"
+                              />
+                            )}
+                            <Icon size={13} className="relative z-10" />
+                            <span className="relative z-10">{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* 1. Workday & Pomodoro */}
             {activeSection === 'workday' && (
               <div>

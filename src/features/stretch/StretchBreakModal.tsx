@@ -160,7 +160,7 @@ export function StretchBreakModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 8, transition: { duration: 0.16, ease: CADENCE_EASE.exit } }}
             transition={{ duration: 0.26, ease: CADENCE_EASE.outExpo }}
-            className="relative w-full max-w-[390px] max-h-full overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center shadow-2xl"
+            className="relative w-full max-w-[390px] max-h-full overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface)] cadence-glass-panel p-6 text-center shadow-2xl"
           >
             {viewState === 'prompting' && (
               <button

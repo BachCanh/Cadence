@@ -62,7 +62,7 @@ export function App() {
   const [keyboardTaskId, setKeyboardTaskId] = useState<string | null>(null);
   const [forceStretchOpen, setForceStretchOpen] = useState(false);
   const [shortcutHudOpen, setShortcutHudOpen] = useState(false);
-  const [settingsInitialSection, setSettingsInitialSection] = useState<'account' | 'workday' | 'alerts' | 'stretch' | 'tags' | 'backup'>('workday');
+  const [settingsInitialSection, setSettingsInitialSection] = useState<'appearance' | 'account' | 'workday' | 'alerts' | 'stretch' | 'tags' | 'backup'>('appearance');
 
   const quickAddInputRef = useRef<HTMLInputElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -94,7 +94,7 @@ export function App() {
     backgroundRuntime,
   } = useRuntimeTicker(userId, ready, logicalDate, settings);
 
-  const { theme, setTheme } = useTheme(userId, settings?.theme ?? 'system');
+  const { theme, setTheme, uiStyle, setUiStyle } = useTheme(userId, settings?.theme ?? 'system');
 
   const tags = useLiveQuery(
     () => (ready ? listTags(userId, db) : []),
@@ -297,6 +297,8 @@ export function App() {
         syncError={syncError}
         theme={theme}
         onChangeTheme={(t) => void setTheme(t)}
+        uiStyle={uiStyle}
+        onChangeUiStyle={setUiStyle}
         tags={tags}
         todayTasks={todayTasks}
         selectedTagFilter={selectedTagFilter}
@@ -360,6 +362,10 @@ export function App() {
                 logicalDate={logicalDate}
                 settings={settings}
                 tags={tags}
+                theme={theme}
+                onChangeTheme={(t) => void setTheme(t)}
+                uiStyle={uiStyle}
+                onChangeUiStyle={setUiStyle}
                 initialSection={settingsInitialSection}
                 onNotify={(msg, action) => pushToast({ message: msg, tone: 'success', action })}
               />

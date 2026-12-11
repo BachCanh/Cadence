@@ -299,7 +299,7 @@ export function TaskDetailDrawer({
         dragConstraints={{ top: 0 }}
         dragElastic={{ top: 0.04, bottom: 0.35 }}
         onDragEnd={handleSheetDragEnd}
-        className="fixed z-[60] lg:z-50 right-0 bottom-0 lg:top-0 w-full lg:w-[400px] h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)))] lg:h-dvh bg-[var(--canvas)] border-t lg:border-t-0 lg:border-l border-[var(--border)] rounded-t-[22px] lg:rounded-none shadow-[0_-12px_32px_rgba(14,13,11,0.2)] dark:shadow-[0_-14px_36px_rgba(0,0,0,0.55)] flex flex-col"
+        className="fixed z-[60] lg:z-50 right-0 bottom-0 lg:top-0 w-full lg:w-[400px] h-[min(92dvh,calc(100dvh-env(safe-area-inset-top)))] lg:h-dvh bg-[var(--canvas)] cadence-glass-panel border-t lg:border-t-0 lg:border-l border-[var(--border)] rounded-t-[22px] lg:rounded-none shadow-[0_-12px_32px_rgba(14,13,11,0.2)] dark:shadow-[0_-14px_36px_rgba(0,0,0,0.55)] flex flex-col"
       >
         <div className="lg:hidden flex justify-center pt-2.5 pb-0.5 cursor-grab active:cursor-grabbing shrink-0" aria-hidden="true">
           <span className="w-9 h-1 rounded-full bg-[var(--border)]" />

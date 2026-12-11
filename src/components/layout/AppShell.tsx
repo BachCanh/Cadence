@@ -11,12 +11,14 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Sparkles,
   Sun,
 } from 'lucide-react';
 import { m } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { CADENCE_SPRING } from '@/components/ui/MotionPrimitives';
 import type { SyncStatus } from '@/contexts/AuthSyncContext';
+import type { UiStyle } from '@/hooks/useTheme';
 import { cn } from '@/lib/utils';
 import type { Tag, Task, ThemeMode } from '@/types/models';
 
@@ -33,6 +35,8 @@ export interface AppShellProps {
   syncError?: string | null;
   theme: ThemeMode;
   onChangeTheme: (theme: ThemeMode) => void;
+  uiStyle: UiStyle;
+  onChangeUiStyle: (style: UiStyle) => void;
   tags: Tag[];
   todayTasks: Task[];
   selectedTagFilter: string | null;
@@ -63,6 +67,8 @@ export function AppShell({
   syncError = null,
   theme,
   onChangeTheme,
+  uiStyle,
+  onChangeUiStyle,
   tags,
   todayTasks,
   selectedTagFilter,
@@ -127,11 +133,12 @@ export function AppShell({
         : 'Theo hệ thống — chạm để đổi';
 
   return (
-    <div className="min-h-dvh bg-[var(--canvas)] text-[var(--text)] flex flex-col lg:flex-row">
+    <div className="relative min-h-dvh bg-[var(--canvas)] text-[var(--text)] flex flex-col lg:flex-row">
+      <div className="cadence-glass-ambient" aria-hidden="true" />
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          'hidden lg:flex flex-col sticky top-0 h-dvh border-r border-[var(--border)] bg-[var(--canvas)] py-5 px-3 transition-[width] duration-150 shrink-0',
+          'hidden lg:flex relative z-10 flex-col sticky top-0 h-dvh border-r border-[var(--border)] bg-[var(--canvas)] cadence-glass-chrome py-5 px-3 transition-[width] duration-150 shrink-0',
           collapsed ? 'w-[68px]' : 'w-[240px]',
         )}
       >
@@ -268,8 +275,49 @@ export function AppShell({
           </div>
         )}
 
-        {/* Bottom Theme Switcher & Guest Status */}
+        {/* Bottom Style & Theme Switcher & Guest Status */}
         <div className="mt-auto pt-3 border-t border-[var(--border)]">
+          {/* Quick Template Switcher */}
+          <div
+            className={cn(
+              'flex items-center justify-between px-1.5 py-1.5',
+              collapsed && 'justify-center px-0',
+            )}
+          >
+            {!collapsed && (
+              <span className="text-xs text-[var(--muted-text)]">Chất liệu</span>
+            )}
+            <button
+              type="button"
+              aria-label={
+                uiStyle === 'liquid-glass'
+                  ? 'Đang dùng Liquid Glass — bấm để chuyển Chronograph'
+                  : 'Đang dùng Chronograph — bấm để chuyển Liquid Glass'
+              }
+              title={
+                uiStyle === 'liquid-glass'
+                  ? 'Liquid Glass (bấm để đổi Chronograph)'
+                  : 'Chronograph (bấm để đổi Liquid Glass)'
+              }
+              onClick={() =>
+                onChangeUiStyle(
+                  uiStyle === 'liquid-glass' ? 'chronograph' : 'liquid-glass',
+                )
+              }
+              className={cn(
+                'h-7 px-2 rounded-md border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors',
+                uiStyle === 'liquid-glass'
+                  ? 'border-[var(--primary)]/45 bg-[var(--primary)]/12 text-[var(--primary)]'
+                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--muted-text)] hover:text-[var(--text)]',
+              )}
+            >
+              <Sparkles size={12} />
+              {!collapsed && (
+                <span>{uiStyle === 'liquid-glass' ? 'Glass' : 'Classic'}</span>
+              )}
+            </button>
+          </div>
+
           <div
             className={cn(
               'flex items-center justify-between px-1.5 py-2',
@@ -336,9 +384,9 @@ export function AppShell({
       </aside>
 
       {/* Main Content Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         {/* Mobile Header (< 1024px) */}
-        <header className="lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/92 backdrop-blur-md">
+        <header className="lg:hidden sticky top-0 z-20 pt-[env(safe-area-inset-top)] border-b border-[var(--border)] bg-[var(--canvas)]/92 backdrop-blur-md cadence-glass-chrome">
           <div className="min-h-[52px] px-4 flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-lg bg-[var(--primary)] text-[var(--primary-ink)] grid place-items-center shrink-0">
               <Activity size={15} />
@@ -431,7 +479,7 @@ export function AppShell({
       {/* Mobile Bottom Navigation (< 1024px) */}
       <nav
         aria-label="Điều hướng chính"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-20 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--surface)]/92 backdrop-blur-md grid grid-cols-4 items-center px-2"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-20 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] border-t border-[var(--border)] bg-[var(--surface)]/92 backdrop-blur-md cadence-glass-pill-nav grid grid-cols-4 items-center px-2"
       >
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isSelected = activeTab === id;

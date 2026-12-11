@@ -39,7 +39,7 @@ export function ShortcutHudModal({ open, onClose }: ShortcutHudModalProps) {
             exit={{ opacity: 0, scale: 0.97, y: 6, transition: { duration: 0.14, ease: CADENCE_EASE.exit } }}
             transition={{ duration: 0.22, ease: CADENCE_EASE.outExpo }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-[400px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[0_14px_36px_rgba(14,13,11,0.22)] dark:shadow-[0_16px_42px_rgba(0,0,0,0.55)]"
+            className="w-full max-w-[400px] rounded-2xl border border-[var(--border)] bg-[var(--surface)] cadence-glass-panel p-5 shadow-[0_14px_36px_rgba(14,13,11,0.22)] dark:shadow-[0_16px_42px_rgba(0,0,0,0.55)]"
           >
             <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-[var(--border)]">
               <div className="flex items-center gap-2">
